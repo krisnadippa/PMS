@@ -11,7 +11,7 @@ import {
 } from "@/lib/types";
 
 export async function GET() {
-  const db = readDb();
+  const db = await readDb();
   return NextResponse.json({
     logistics: db.logistics,
     maintenanceTickets: db.maintenanceTickets,
@@ -28,7 +28,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
   const now = new Date().toISOString();
 
   if (body.kind === "logistics-restock") {
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     const idx = db.logistics.findIndex((l) => l.id === itemId);
     if (idx === -1) return NextResponse.json({ error: "Item tidak ditemukan" }, { status: 404 });
     db.logistics[idx].stock += Number(addQty || 0);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ item: db.logistics[idx] });
   }
 
@@ -53,7 +53,7 @@ export async function POST(req: Request) {
       unitPrice: Number(unitPrice || 0),
     };
     db.logistics.push(item);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ item }, { status: 201 });
   }
 
@@ -195,7 +195,7 @@ export async function POST(req: Request) {
     }
 
     db.maintenanceTickets.unshift(ticket);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ ticket }, { status: 201 });
   }
 
@@ -236,7 +236,7 @@ export async function POST(req: Request) {
     }
 
     db.additionalRequests.unshift(reqItem);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ additionalRequest: reqItem }, { status: 201 });
   }
 
@@ -254,7 +254,7 @@ export async function POST(req: Request) {
       status: "Pending",
     };
     db.ownerSurveys.unshift(survey);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ survey }, { status: 201 });
   }
 
@@ -292,7 +292,7 @@ export async function POST(req: Request) {
       });
     }
 
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ ownerAdmission: adm }, { status: 201 });
   }
 
@@ -307,7 +307,7 @@ export async function POST(req: Request) {
       notes: body.notes || "",
     };
     db.vendors.unshift(vendor);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ vendor }, { status: 201 });
   }
 
@@ -334,7 +334,7 @@ export async function POST(req: Request) {
       total: q * price,
     };
     db.stockPurchases.unshift(purchase);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ purchase }, { status: 201 });
   }
 
@@ -355,7 +355,7 @@ export async function POST(req: Request) {
       status: "Unpaid" as const,
     };
     db.vendorPayments.unshift(vp);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ vendorPayment: vp }, { status: 201 });
   }
 
@@ -373,7 +373,7 @@ export async function POST(req: Request) {
       trfGradeo: Number(body.trfGradeo || 135000),
     };
     db.parkingMembers.unshift(pm);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ parkingMember: pm }, { status: 201 });
   }
 
@@ -392,7 +392,7 @@ export async function POST(req: Request) {
       linkUpdate: body.linkUpdate || "",
     };
     db.dailyTasks.unshift(dt);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ dailyTask: dt }, { status: 201 });
   }
 
@@ -401,13 +401,28 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
 
   if (body.kind === "owner-survey-status") {
     const idx = db.ownerSurveys.findIndex((s) => s.id === body.id);
     if (idx !== -1) {
       db.ownerSurveys[idx].status = body.status;
-      writeDb(db);
+      if (body.photos) {
+        db.ownerSurveys[idx].photos = body.photos;
+      }
+      await writeDb(db);
+      return NextResponse.json({ survey: db.ownerSurveys[idx] });
+    }
+  }
+
+  if (body.kind === "owner-survey-update") {
+    const idx = db.ownerSurveys.findIndex((s) => s.id === body.id);
+    if (idx !== -1) {
+      db.ownerSurveys[idx] = {
+        ...db.ownerSurveys[idx],
+        ...body.data,
+      };
+      await writeDb(db);
       return NextResponse.json({ survey: db.ownerSurveys[idx] });
     }
   }
@@ -419,7 +434,7 @@ export async function PATCH(req: Request) {
         ...db.maintenanceTickets[idx],
         ...body.data,
       };
-      writeDb(db);
+      await writeDb(db);
       return NextResponse.json({ ticket: db.maintenanceTickets[idx] });
     }
   }
@@ -428,7 +443,7 @@ export async function PATCH(req: Request) {
     const idx = db.maintenanceTickets.findIndex((t) => t.id === body.id);
     if (idx !== -1) {
       db.maintenanceTickets[idx].statusKerja = "Cancelled";
-      writeDb(db);
+      await writeDb(db);
       return NextResponse.json({ ticket: db.maintenanceTickets[idx] });
     }
   }
@@ -437,7 +452,7 @@ export async function PATCH(req: Request) {
     const idx = db.vendorPayments.findIndex((v) => v.id === body.id);
     if (idx !== -1) {
       db.vendorPayments[idx].status = "Paid";
-      writeDb(db);
+      await writeDb(db);
       return NextResponse.json({ vendorPayment: db.vendorPayments[idx] });
     }
   }
@@ -446,7 +461,7 @@ export async function PATCH(req: Request) {
     const idx = db.dailyTasks.findIndex((d) => d.id === body.id);
     if (idx !== -1) {
       db.dailyTasks[idx].status = "Done";
-      writeDb(db);
+      await writeDb(db);
       return NextResponse.json({ dailyTask: db.dailyTasks[idx] });
     }
   }

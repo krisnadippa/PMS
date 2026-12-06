@@ -13,7 +13,7 @@ function omitPassword(user: UserAccount): Omit<UserAccount, "password"> {
 }
 
 export async function GET() {
-  const db = readDb();
+  const db = await readDb();
   return NextResponse.json({ users: db.users.map(omitPassword) });
 }
 
@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   const body = await req.json();
   const { email, password } = body as { email?: string; password?: string };
 
-  const db = readDb();
+  const db = await readDb();
   const user = db.users.find(
     (u) => u.email.toLowerCase() === (email || "").trim().toLowerCase() && u.password === password
   );
@@ -53,7 +53,7 @@ export async function PUT(req: Request) {
     return NextResponse.json({ error: "Nama, email, dan password wajib diisi." }, { status: 400 });
   }
 
-  const db = readDb();
+  const db = await readDb();
   if (db.users.some((u) => u.email.toLowerCase() === email.trim().toLowerCase())) {
     return NextResponse.json({ error: "Email sudah terdaftar." }, { status: 409 });
   }
@@ -68,7 +68,7 @@ export async function PUT(req: Request) {
   };
 
   db.users.push(newUser);
-  writeDb(db);
+  await writeDb(db);
 
   return NextResponse.json({ user: omitPassword(newUser) }, { status: 201 });
 }
@@ -78,13 +78,13 @@ export async function PATCH(req: Request) {
   const body = await req.json();
   const { id, status } = body as { id: string; status: "Active" | "Pending" };
 
-  const db = readDb();
+  const db = await readDb();
   const idx = db.users.findIndex((u) => u.id === id);
   if (idx === -1) {
     return NextResponse.json({ error: "User tidak ditemukan." }, { status: 404 });
   }
 
   db.users[idx].status = status;
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ user: omitPassword(db.users[idx]) });
 }

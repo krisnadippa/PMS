@@ -6,16 +6,19 @@ import {
   MaintenanceTicket,
   OwnerAdmission,
   OwnerSettlement,
+  PropertyMaster,
   TenantAdmission,
   UnitMaster,
 } from "@/lib/types";
 import { PopupState } from "./PopupFeedback";
 import { formatDotNumber, parseDotNumber } from "@/lib/currency";
 import { SplitDateInput } from "./SplitDateInput";
+import { generateFinanceInvoicePdfBlob, triggerBlobDownload } from "@/lib/pdf-generator";
 
 interface FinanceViewProps {
   receivables: FinanceReceivable[];
   settlements: OwnerSettlement[];
+  properties?: PropertyMaster[];
   units: UnitMaster[];
   admissions: TenantAdmission[];
   ownerAdmissions: OwnerAdmission[];
@@ -48,6 +51,7 @@ function buildWaReminderText(
 export function FinanceView({
   receivables,
   settlements,
+  properties = [],
   units,
   admissions,
   ownerAdmissions,
@@ -56,7 +60,9 @@ export function FinanceView({
   onRefresh,
   onNotify,
 }: FinanceViewProps) {
-  const [tab, setTab] = useState<"invoices" | "dsp" | "jtps" | "settlement" | "receivables">(
+  const [tab, setTab] = useState<
+    "invoices" | "dsp" | "jtps" | "settlement" | "receivables" | "revenue-report"
+  >(
     "invoices"
   );
   const [showCashForm, setShowCashForm] = useState(false);
@@ -89,25 +95,105 @@ export function FinanceView({
   // WA Template modal state
   const [waPreview, setWaPreview] = useState<{ unit: string; text: string } | null>(null);
 
+  // Settlement history detail & proof upload state
+  const [editingSettlement, setEditingSettlement] = useState<(typeof settlements)[number] | null>(null);
+  const [editStlTanggal, setEditStlTanggal] = useState("");
+  const [editStlPeriode, setEditStlPeriode] = useState("");
+  const [editStlBank, setEditStlBank] = useState("");
+  const [editStlCatatan, setEditStlCatatan] = useState("");
+  const [editStlBukti, setEditStlBukti] = useState("");
+  const [savingStl, setSavingStl] = useState(false);
+
+  const openSettlementDetail = (s: (typeof settlements)[number]) => {
+    setEditingSettlement(s);
+    setEditStlTanggal(s.tanggalTransfer || "");
+    setEditStlPeriode(s.periode || "");
+    setEditStlBank(s.bankInfo || "");
+    setEditStlCatatan(s.catatanTransfer || "");
+    setEditStlBukti(s.buktiTransfer || "");
+  };
+
+  const handleBuktiFileChange = (file: File | null) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setEditStlBukti(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveSettlementEdit = async () => {
+    if (!editingSettlement) return;
+    setSavingStl(true);
+    try {
+      const res = await fetch("/api/finance", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "update-settlement",
+          id: editingSettlement.id,
+          tanggalTransfer: editStlTanggal,
+          periode: editStlPeriode,
+          bankInfo: editStlBank,
+          catatanTransfer: editStlCatatan,
+          buktiTransfer: editStlBukti,
+        }),
+      });
+      if (res.ok) {
+        await onRefresh();
+        setEditingSettlement(null);
+        onNotify({
+          type: "success",
+          title: "Riwayat Diperbarui",
+          message: "Detail transfer dan bukti pembayaran berhasil disimpan.",
+        });
+      } else {
+        onNotify({
+          type: "error",
+          title: "Gagal Menyimpan",
+          message: "Gagal memperbarui data transfer.",
+        });
+      }
+    } catch {
+      onNotify({
+        type: "error",
+        title: "Koneksi Bermasalah",
+        message: "Tidak dapat terhubung ke server.",
+      });
+    } finally {
+      setSavingStl(false);
+    }
+  };
+
   const selectedUnit = units.find((u) => u.id === selectedUnitId);
+  const propInfo = properties.find((p) => selectedUnit && p.code === selectedUnit.propertyCode);
   const ownerInfo = ownerAdmissions.find(
     (o) =>
       selectedUnit &&
       o.kodeProperty === selectedUnit.propertyCode &&
       o.nomorUnit === selectedUnit.unitNumber
   );
+  const tenantAdmForUnit = admissions.find(
+    (a) =>
+      selectedUnit &&
+      a.kodeProperty === selectedUnit.propertyCode &&
+      a.nomorProperty === selectedUnit.unitNumber
+  );
+  const effectiveBruto = tenantAdmForUnit ? parseRp(tenantAdmForUnit.hargaSewa) : 0;
+  const effectiveFeePct = ownerInfo?.managementFeePct ?? 20;
 
   // Otomatis tarik semua Piutang/Biaya Maintenance & Additional untuk unit ini yang BELUM dipotong
-  const uncollectedOwnerCharges = useMemo(() => {
-    if (!selectedUnit) return [];
-    return receivables.filter(
-      (r) =>
-        r.status === "Unpaid (Piutang)" &&
-        r.chargeTo === "Owner" &&
-        r.kodeProperty === selectedUnit.propertyCode &&
-        r.nomorUnit === selectedUnit.unitNumber
-    );
-  }, [receivables, selectedUnit]);
+  const uncollectedOwnerCharges = !selectedUnit
+    ? []
+    : receivables.filter(
+        (r) =>
+          r.status === "Unpaid (Piutang)" &&
+          r.chargeTo === "Owner" &&
+          r.kodeProperty === selectedUnit.propertyCode &&
+          r.nomorUnit === selectedUnit.unitNumber
+      );
 
   const tenantAdmissionForUnit = admissions.find(
     (a) =>
@@ -116,8 +202,9 @@ export function FinanceView({
       a.nomorProperty === selectedUnit.unitNumber
   );
 
-  const brutoNum = parseDotNumber(pendapatanBruto);
-  const mgmtFeeNum = Math.round((brutoNum * Number(feePct || 0)) / 100);
+  const brutoNum = effectiveBruto;
+  const mgmtFeeNum = Math.round((brutoNum * effectiveFeePct) / 100);
+  const iplDeduction = 420375;
   const totalMaintenanceDeduction = uncollectedOwnerCharges
     .filter((r) => r.sumber === "Maintenance & Logistic")
     .reduce((s, r) => s + r.nominal, 0);
@@ -127,7 +214,7 @@ export function FinanceView({
 
   const netTransfer = Math.max(
     0,
-    brutoNum - mgmtFeeNum - totalMaintenanceDeduction - totalOtherDeduction
+    brutoNum - mgmtFeeNum - iplDeduction - totalMaintenanceDeduction - totalOtherDeduction
   );
 
   // Data DSP Monitor Mingguan (gabungan dari Unit, Admission, Owner, dan Piutang Maintenance)
@@ -205,10 +292,12 @@ export function FinanceView({
         body: JSON.stringify({
           kind: "process-settlement",
           periode,
-          ownerName: ownerInfo?.namaOwner || selectedUnit.ownerName || "Pemilik Unit",
+          ownerName: ownerInfo?.namaOwner || propInfo?.ownerName || selectedUnit.ownerName || "Pemilik Unit",
           kodeProperty: selectedUnit.propertyCode,
           nomorUnit: selectedUnit.unitNumber,
-          bankInfo: ownerInfo ? `${ownerInfo.bankName} - ${ownerInfo.noRekening}` : "BCA (Terdaftar)",
+          bankInfo: ownerInfo
+            ? `${ownerInfo.bankName} - ${ownerInfo.noRekening}`
+            : propInfo?.noRekening || "Belum ada rekening",
           pendapatanBruto: brutoNum,
           managementFee: mgmtFeeNum,
           receivableIds: uncollectedOwnerCharges.map((r) => r.id),
@@ -304,6 +393,15 @@ export function FinanceView({
           >
             Daftar Piutang ({receivables.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setTab("revenue-report")}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              tab === "revenue-report" ? "bg-[#F5B014] text-gray-900" : "bg-gray-100 text-gray-600"
+            }`}
+          >
+            Laporan Revenue
+          </button>
         </div>
       </div>
 
@@ -328,9 +426,14 @@ export function FinanceView({
                     onChange={(e) => setInvProp(e.target.value)}
                     className="h-8 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
                   >
-                    <option value="PRS">PRS</option>
-                    <option value="TCS">TCS</option>
-                    <option value="KNG">KNG</option>
+                    {(properties.length > 0
+                      ? properties.map((p) => p.code)
+                      : Array.from(new Set(units.map((u) => u.propertyCode)))
+                    ).map((code) => (
+                      <option key={code} value={code}>
+                        {code}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
@@ -375,63 +478,78 @@ export function FinanceView({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              {/* Cash In Panel (Page 15 Left) */}
-              <div className="bg-white rounded-3xl border border-gray-200 p-5 space-y-4">
-                <div className="flex justify-center">
-                  <button
-                    type="button"
-                    onClick={() => setInvType("CSI")}
-                    className={`px-8 py-1.5 rounded-full text-xs font-extrabold border cursor-pointer ${
-                      invType === "CSI"
-                        ? "bg-[#93C5FD] border-[#3B82F6] text-gray-900"
-                        : "bg-gray-100 border-gray-200 text-gray-600"
-                    }`}
-                  >
-                    Cash In
-                  </button>
-                </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setInvType("CSI")}
+                className={`px-6 py-2 rounded-full text-xs font-extrabold border cursor-pointer transition-colors ${
+                  invType === "CSI"
+                    ? "bg-[#CFE4FF] border-[#5B9BD5] text-gray-900 shadow-xs"
+                    : "bg-white border-gray-200 text-gray-500 hover:bg-gray-50"
+                }`}
+              >
+                Cash In (Pemasukan)
+              </button>
+              <button
+                type="button"
+                onClick={() => setInvType("CSO")}
+                className={`px-6 py-2 rounded-full text-xs font-extrabold border cursor-pointer transition-colors ${
+                  invType === "CSO"
+                    ? "bg-[#FED7AA] border-[#F97316] text-gray-900 shadow-xs"
+                    : "bg-white border-gray-200 text-gray-500 hover:bg-gray-50"
+                }`}
+              >
+                Cash Out (Pengeluaran)
+              </button>
+            </div>
 
+            <div>
+              {/* Cash In Panel (Full Width when CSI) */}
+              {invType === "CSI" && (
+              <div className="bg-white rounded-3xl border border-gray-200 p-6 space-y-5">
                 {/* Paid Block */}
-                <div className="border border-gray-200 rounded-2xl p-3.5 space-y-2.5">
-                  <div className="grid grid-cols-3 gap-2 items-start text-xs">
+                <div className="border border-gray-200 rounded-2xl p-4 space-y-3">
+                  <h4 className="text-xs font-extrabold text-gray-800 border-b border-gray-100 pb-2">
+                    1. Pembayaran Sewa (Paid)
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start text-xs">
                     <div>
-                      <p className="font-bold text-[11px] mb-1">Down Payment</p>
-                      <div className="flex items-center gap-1">
-                        <span className="font-bold">Rp</span>
+                      <p className="font-bold text-[11px] text-gray-600 mb-1">Down Payment</p>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-gray-500">Rp</span>
                         <input
                           type="text"
                           inputMode="numeric"
                           value={downPayment}
                           onChange={(e) => setDownPayment(formatDotNumber(e.target.value))}
-                          placeholder="Ketik"
-                          className="w-full h-7 px-2 rounded bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+                          placeholder="0"
+                          className="w-full h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
                         />
                       </div>
-                      <p className="font-bold text-[10px] mt-2 mb-1">Tgl. Down Payment</p>
+                      <p className="font-bold text-[11px] text-gray-600 mt-2.5 mb-1">Tgl. Down Payment</p>
                       <SplitDateInput value={tglDownPayment} onChange={setTglDownPayment} />
                     </div>
 
                     <div>
-                      <p className="font-bold text-[11px] mb-1">Full Payment</p>
-                      <div className="flex items-center gap-1">
-                        <span className="font-bold">Rp</span>
+                      <p className="font-bold text-[11px] text-gray-600 mb-1">Full Payment</p>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-gray-500">Rp</span>
                         <input
                           type="text"
                           inputMode="numeric"
                           value={fullPayment}
                           onChange={(e) => setFullPayment(formatDotNumber(e.target.value))}
-                          placeholder="Ketik"
-                          className="w-full h-7 px-2 rounded bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+                          placeholder="0"
+                          className="w-full h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
                         />
                       </div>
-                      <p className="font-bold text-[10px] mt-2 mb-1">Tgl. Full Payment</p>
+                      <p className="font-bold text-[11px] text-gray-600 mt-2.5 mb-1">Tgl. Full Payment</p>
                       <SplitDateInput value={tglFullPayment} onChange={setTglFullPayment} />
                     </div>
 
-                    <div className="bg-gray-50 rounded-xl p-2.5 text-center border border-gray-100">
-                      <p className="text-[11px] font-bold text-gray-600">Total Paid</p>
-                      <p className="text-xs font-extrabold text-gray-900 mt-1">
+                    <div className="bg-emerald-50/70 rounded-xl p-4 text-center border border-emerald-200 h-full flex flex-col justify-center">
+                      <p className="text-[11px] font-bold text-emerald-800">Total Paid</p>
+                      <p className="text-base font-extrabold text-emerald-900 mt-1">
                         {formatRp(parseDotNumber(downPayment) + parseDotNumber(fullPayment))}
                       </p>
                     </div>
@@ -439,45 +557,48 @@ export function FinanceView({
                 </div>
 
                 {/* Deposit Block */}
-                <div className="border border-gray-200 rounded-2xl p-3.5 space-y-2.5">
-                  <div className="grid grid-cols-3 gap-2 items-start text-xs">
+                <div className="border border-gray-200 rounded-2xl p-4 space-y-3">
+                  <h4 className="text-xs font-extrabold text-gray-800 border-b border-gray-100 pb-2">
+                    2. Uang Jaminan (Deposit)
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start text-xs">
                     <div>
-                      <p className="font-bold text-[11px] mb-1">Deposit Term 1</p>
-                      <div className="flex items-center gap-1">
-                        <span className="font-bold">Rp</span>
+                      <p className="font-bold text-[11px] text-gray-600 mb-1">Deposit Term 1</p>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-gray-500">Rp</span>
                         <input
                           type="text"
                           inputMode="numeric"
                           value={dep1}
                           onChange={(e) => setDep1(formatDotNumber(e.target.value))}
-                          placeholder="Ketik"
-                          className="w-full h-7 px-2 rounded bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+                          placeholder="0"
+                          className="w-full h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
                         />
                       </div>
-                      <p className="font-bold text-[10px] mt-2 mb-1">Tgl. Deposit Term 1</p>
+                      <p className="font-bold text-[11px] text-gray-600 mt-2.5 mb-1">Tgl. Deposit Term 1</p>
                       <SplitDateInput value={tglDep1} onChange={setTglDep1} />
                     </div>
 
                     <div>
-                      <p className="font-bold text-[11px] mb-1">Deposit Term 2</p>
-                      <div className="flex items-center gap-1">
-                        <span className="font-bold">Rp</span>
+                      <p className="font-bold text-[11px] text-gray-600 mb-1">Deposit Term 2</p>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-gray-500">Rp</span>
                         <input
                           type="text"
                           inputMode="numeric"
                           value={dep2}
                           onChange={(e) => setDep2(formatDotNumber(e.target.value))}
-                          placeholder="Ketik"
-                          className="w-full h-7 px-2 rounded bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+                          placeholder="0"
+                          className="w-full h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
                         />
                       </div>
-                      <p className="font-bold text-[10px] mt-2 mb-1">Tgl. Deposit Term 2</p>
+                      <p className="font-bold text-[11px] text-gray-600 mt-2.5 mb-1">Tgl. Deposit Term 2</p>
                       <SplitDateInput value={tglDep2} onChange={setTglDep2} />
                     </div>
 
-                    <div className="bg-gray-50 rounded-xl p-2.5 text-center border border-gray-100">
+                    <div className="bg-gray-50 rounded-xl p-4 text-center border border-gray-200 h-full flex flex-col justify-center">
                       <p className="text-[11px] font-bold text-gray-600">Total Deposit</p>
-                      <p className="text-xs font-extrabold text-gray-900 mt-1">
+                      <p className="text-base font-extrabold text-gray-900 mt-1">
                         {formatRp(parseDotNumber(dep1) + parseDotNumber(dep2))}
                       </p>
                     </div>
@@ -529,13 +650,66 @@ export function FinanceView({
                     />
                     Faktur Berulang Sesuai Kontrak
                   </label>
+
+                  {/* Ringkasan Tagihan & Sisa Bayar */}
+                  {(() => {
+                    const totalTagihanIn =
+                      parseDotNumber(dep1) +
+                      parseDotNumber(dep2) +
+                      parseDotNumber(biayaSewaInv) * Number(jumlahPeriode || 1);
+                    const totalPaidIn =
+                      parseDotNumber(downPayment) + parseDotNumber(fullPayment);
+                    const sisaIn =
+                      invStatus === "Paid" ? 0 : Math.max(0, totalTagihanIn - totalPaidIn);
+                    return (
+                      <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-3.5 space-y-2 text-xs">
+                        <div className="flex justify-between text-gray-600">
+                          <span>Total Tagihan (Sewa + Deposit)</span>
+                          <span className="font-bold text-gray-900">{formatRp(totalTagihanIn)}</span>
+                        </div>
+                        <div className="flex justify-between text-emerald-700">
+                          <span>Sudah Terbayar (DP + Full)</span>
+                          <span className="font-bold">{formatRp(totalPaidIn)}</span>
+                        </div>
+                        <div className="flex justify-between items-center pt-1.5 border-t border-blue-200">
+                          <span className="font-extrabold text-gray-900">Sisa Harus Dibayar</span>
+                          <span
+                            className={`text-sm font-extrabold ${
+                              sisaIn > 0 ? "text-red-600" : "text-emerald-700"
+                            }`}
+                          >
+                            {formatRp(sisaIn)}
+                          </span>
+                        </div>
+                        {sisaIn > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const sisaAfterDp = Math.max(
+                                0,
+                                totalTagihanIn - parseDotNumber(downPayment)
+                              );
+                              setFullPayment(formatDotNumber(sisaAfterDp));
+                              setTglFullPayment(new Date().toISOString().slice(0, 10));
+                              setInvStatus("Paid");
+                            }}
+                            className="w-full py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            Bayar Lunas Sisa ({formatRp(sisaIn)})
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
+              )}
 
-              {/* Cash Out Panel (Page 15 Right) */}
+              {/* Cash Out Panel (Full Width when CSO) */}
+              {invType === "CSO" && (
               <div className="bg-white rounded-3xl border border-gray-200 p-5 flex flex-col justify-between space-y-4">
                 <div className="space-y-4">
-                  <div className="flex justify-center">
+                  <div className="flex items-center justify-between">
                     <button
                       type="button"
                       onClick={() => setInvType("CSO")}
@@ -599,74 +773,78 @@ export function FinanceView({
                     </div>
                   </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const totalIn =
-                      parseDotNumber(downPayment) +
-                      parseDotNumber(fullPayment) +
-                      parseDotNumber(dep1) +
-                      parseDotNumber(dep2) +
-                      parseDotNumber(biayaSewaInv) * Number(jumlahPeriode || 1);
-                    const totalOut =
-                      parseDotNumber(hargaSatuanOut) * Number(qtyOut || 1);
-                    const jumlahTagihan = invType === "CSI" ? totalIn : totalOut;
-                    const paid = parseDotNumber(downPayment) + parseDotNumber(fullPayment);
-                    const sisaTagihan =
-                      invStatus === "Paid"
-                        ? 0
-                        : Math.max(0, jumlahTagihan - (invType === "CSI" ? paid : 0));
-
-                    const res = await fetch("/api/finance", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        kind: "invoice-save",
-                        invoice: {
-                          id: editingInvId,
-                          tanggalInvoice: new Date().toISOString().slice(0, 10),
-                          kodeProperty: invProp,
-                          nomorProperty: invUnit,
-                          typeInvoice: invType,
-                          status: invStatus,
-                          jatuhTempo: new Date().toISOString().slice(0, 10),
-                          jumlahTagihan,
-                          sisaTagihan,
-                          downPayment: parseDotNumber(downPayment),
-                          tglDownPayment,
-                          fullPayment: parseDotNumber(fullPayment),
-                          tglFullPayment,
-                          depositTerm1: parseDotNumber(dep1),
-                          tglDepositTerm1: tglDep1,
-                          depositTerm2: parseDotNumber(dep2),
-                          tglDepositTerm2: tglDep2,
-                          biayaSewa: parseDotNumber(biayaSewaInv),
-                          jumlahPeriode: Number(jumlahPeriode || 1),
-                          fakturBerulang,
-                          reqBiaya: reqBiayaOut,
-                          qtyOut: Number(qtyOut || 1),
-                          hargaSatuanOut: parseDotNumber(hargaSatuanOut),
-                        },
-                      }),
-                    });
-                    if (res.ok) {
-                      await onRefresh();
-                      setShowCashForm(false);
-                      setEditingInvId(undefined);
-                      onNotify({
-                        type: "success",
-                        title: "Invoice Disimpan",
-                        message: "Data Cash In / Cash Out berhasil disimpan ke Invoice Tracking.",
-                      });
-                    }
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-[#65C484] hover:bg-[#52B572] border border-[#4A9F65] text-xs font-bold text-gray-900 cursor-pointer"
-                >
-                  Simpan Invoice ({invType})
-                </button>
               </div>
+              )}
             </div>
+
+            <button
+              type="button"
+              onClick={async () => {
+                const totalIn =
+                  parseDotNumber(dep1) +
+                  parseDotNumber(dep2) +
+                  parseDotNumber(biayaSewaInv) * Number(jumlahPeriode || 1);
+                const totalOut =
+                  parseDotNumber(hargaSatuanOut) * Number(qtyOut || 1);
+                const jumlahTagihan = invType === "CSI" ? totalIn : totalOut;
+                const paid = parseDotNumber(downPayment) + parseDotNumber(fullPayment);
+                const sisaTagihan =
+                  invStatus === "Paid"
+                    ? 0
+                    : Math.max(0, jumlahTagihan - (invType === "CSI" ? paid : 0));
+
+                const res = await fetch("/api/finance", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    kind: "invoice-save",
+                    invoice: {
+                      id: editingInvId,
+                      tanggalInvoice: new Date().toISOString().slice(0, 10),
+                      kodeProperty: invProp,
+                      nomorProperty: invUnit,
+                      typeInvoice: invType,
+                      status: invStatus,
+                      jatuhTempo:
+                        admissions.find(
+                          (a) => a.kodeProperty === invProp && a.nomorProperty === invUnit
+                        )?.tanggalCheckIn ||
+                        invoices.find((i) => i.id === editingInvId)?.jatuhTempo ||
+                        new Date().toISOString().slice(0, 10),
+                      jumlahTagihan,
+                      sisaTagihan,
+                      downPayment: parseDotNumber(downPayment),
+                      tglDownPayment,
+                      fullPayment: parseDotNumber(fullPayment),
+                      tglFullPayment,
+                      depositTerm1: parseDotNumber(dep1),
+                      tglDepositTerm1: tglDep1,
+                      depositTerm2: parseDotNumber(dep2),
+                      tglDepositTerm2: tglDep2,
+                      biayaSewa: parseDotNumber(biayaSewaInv),
+                      jumlahPeriode: Number(jumlahPeriode || 1),
+                      fakturBerulang,
+                      reqBiaya: reqBiayaOut,
+                      qtyOut: Number(qtyOut || 1),
+                      hargaSatuanOut: parseDotNumber(hargaSatuanOut),
+                    },
+                  }),
+                });
+                if (res.ok) {
+                  await onRefresh();
+                  setShowCashForm(false);
+                  setEditingInvId(undefined);
+                  onNotify({
+                    type: "success",
+                    title: "Invoice Disimpan",
+                    message: "Data Cash In / Cash Out berhasil disimpan ke Invoice Tracking.",
+                  });
+                }
+              }}
+              className="w-full py-3 rounded-2xl bg-[#65C484] hover:bg-[#52B572] border border-[#4A9F65] text-xs font-extrabold text-gray-900 cursor-pointer shadow-sm"
+            >
+              Simpan Invoice ({invType})
+            </button>
           </div>
         ) : (
           <div className="space-y-4">
@@ -694,29 +872,39 @@ export function FinanceView({
               <table className="w-full text-left text-xs">
                 <thead className="bg-gray-50 border-b border-gray-200 text-gray-700">
                   <tr>
-                    <th className="p-3 font-bold">Tanggal Invoice</th>
+                    <th className="p-3 font-bold">Nomor Invoice</th>
                     <th className="p-3 font-bold">Property</th>
                     <th className="p-3 font-bold">Nomor Property</th>
-                    <th className="p-3 font-bold">Type Invoice</th>
-                    <th className="p-3 font-bold">Nomor Invoice</th>
                     <th className="p-3 font-bold">Status</th>
                     <th className="p-3 font-bold">Jatuh Tempo</th>
                     <th className="p-3 font-bold">Jumlah Tagihan</th>
+                    <th className="p-3 font-bold">Terbayar</th>
                     <th className="p-3 font-bold">Sisa Tagihan</th>
                     <th className="p-3 font-bold text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {invoices.map((inv) => (
+                  {invoices.map((inv) => {
+                    const computedTagihan =
+                      inv.typeInvoice === "CSI" && inv.biayaSewa
+                        ? inv.biayaSewa * (inv.jumlahPeriode || 1) +
+                          (inv.depositTerm1 || 0) +
+                          (inv.depositTerm2 || 0)
+                        : inv.jumlahTagihan;
+                    const computedTerbayar =
+                      inv.typeInvoice === "CSI"
+                        ? (inv.downPayment || 0) + (inv.fullPayment || 0)
+                        : Math.max(0, computedTagihan - inv.sisaTagihan);
+                    const computedSisa =
+                      inv.status === "Paid" ? 0 : Math.max(0, computedTagihan - computedTerbayar);
+                    return (
                     <tr
                       key={inv.id}
                       className={inv.typeInvoice === "CSI" ? "bg-[#EFF6FF]/60" : "bg-white"}
                     >
-                      <td className="p-3 font-semibold">{inv.tanggalInvoice}</td>
+                      <td className="p-3 font-extrabold">{inv.nomorInvoice}</td>
                       <td className="p-3 font-bold">{inv.kodeProperty}</td>
                       <td className="p-3 font-bold text-gray-900">{inv.nomorProperty}</td>
-                      <td className="p-3 font-bold">{inv.typeInvoice}</td>
-                      <td className="p-3 font-extrabold">{inv.nomorInvoice}</td>
                       <td className="p-3">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -729,8 +917,11 @@ export function FinanceView({
                         </span>
                       </td>
                       <td className="p-3">{inv.jatuhTempo}</td>
-                      <td className="p-3 font-bold">{formatRp(inv.jumlahTagihan)}</td>
-                      <td className="p-3 font-bold">{formatRp(inv.sisaTagihan)}</td>
+                      <td className="p-3 font-bold">{formatRp(computedTagihan)}</td>
+                      <td className="p-3 font-bold text-emerald-700">
+                        {formatRp(computedTerbayar)}
+                      </td>
+                      <td className="p-3 font-bold">{formatRp(computedSisa)}</td>
                       <td className="p-3">
                         <div className="flex items-center justify-center gap-2">
                           <button
@@ -741,6 +932,38 @@ export function FinanceView({
                               setInvUnit(inv.nomorProperty);
                               setInvType(inv.typeInvoice);
                               setInvStatus(inv.status);
+                              setDownPayment(inv.downPayment ? formatDotNumber(inv.downPayment) : "");
+                              setTglDownPayment(inv.tglDownPayment || "");
+                              setFullPayment(inv.fullPayment ? formatDotNumber(inv.fullPayment) : "");
+                              setTglFullPayment(inv.tglFullPayment || "");
+                              const matchedAdm = admissions.find(
+                                (a) =>
+                                  a.kodeProperty === inv.kodeProperty &&
+                                  a.nomorProperty === inv.nomorProperty
+                              );
+                              setDep1(
+                                inv.depositTerm1
+                                  ? formatDotNumber(inv.depositTerm1)
+                                  : matchedAdm?.depositSewa
+                                  ? formatDotNumber(matchedAdm.depositSewa)
+                                  : ""
+                              );
+                              setTglDep1(inv.tglDepositTerm1 || matchedAdm?.tanggalDeposit || "");
+                              setDep2(
+                                inv.depositTerm2
+                                  ? formatDotNumber(inv.depositTerm2)
+                                  : matchedAdm?.depositSewaTermin2
+                                  ? formatDotNumber(matchedAdm.depositSewaTermin2)
+                                  : ""
+                              );
+                              setTglDep2(inv.tglDepositTerm2 || matchedAdm?.tanggalDepositTermin2 || "");
+                              setBiayaSewaInv(
+                                inv.biayaSewa
+                                  ? formatDotNumber(inv.biayaSewa)
+                                  : matchedAdm?.hargaSewa
+                                  ? formatDotNumber(matchedAdm.hargaSewa)
+                                  : ""
+                              );
                               setShowCashForm(true);
                             }}
                             className="px-3.5 py-1 rounded-full bg-[#FFD66B] hover:bg-[#F5B014] border border-[#E0A100] text-[11px] font-bold text-gray-900 cursor-pointer"
@@ -755,16 +978,105 @@ export function FinanceView({
                               setInvUnit(inv.nomorProperty);
                               setInvType(inv.typeInvoice);
                               setInvStatus(inv.status);
+                              setDownPayment(inv.downPayment ? formatDotNumber(inv.downPayment) : "");
+                              setTglDownPayment(inv.tglDownPayment || "");
+                              setFullPayment(inv.fullPayment ? formatDotNumber(inv.fullPayment) : "");
+                              setTglFullPayment(inv.tglFullPayment || "");
+                              const matchedAdm = admissions.find(
+                                (a) =>
+                                  a.kodeProperty === inv.kodeProperty &&
+                                  a.nomorProperty === inv.nomorProperty
+                              );
+                              setDep1(
+                                inv.depositTerm1
+                                  ? formatDotNumber(inv.depositTerm1)
+                                  : matchedAdm?.depositSewa
+                                  ? formatDotNumber(matchedAdm.depositSewa)
+                                  : ""
+                              );
+                              setTglDep1(inv.tglDepositTerm1 || matchedAdm?.tanggalDeposit || "");
+                              setDep2(
+                                inv.depositTerm2
+                                  ? formatDotNumber(inv.depositTerm2)
+                                  : matchedAdm?.depositSewaTermin2
+                                  ? formatDotNumber(matchedAdm.depositSewaTermin2)
+                                  : ""
+                              );
+                              setTglDep2(inv.tglDepositTerm2 || matchedAdm?.tanggalDepositTermin2 || "");
+                              setBiayaSewaInv(
+                                inv.biayaSewa
+                                  ? formatDotNumber(inv.biayaSewa)
+                                  : matchedAdm?.hargaSewa
+                                  ? formatDotNumber(matchedAdm.hargaSewa)
+                                  : ""
+                              );
                               setShowCashForm(true);
                             }}
                             className="px-3.5 py-1 rounded-full bg-[#65C484] hover:bg-[#52B572] border border-[#4A9F65] text-[11px] font-bold text-gray-900 cursor-pointer"
                           >
                             View
                           </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              let logoBytes: Uint8Array | null = null;
+                              try {
+                                const res = await fetch("/logo-familien.jpg");
+                                if (res.ok) {
+                                  logoBytes = new Uint8Array(await res.arrayBuffer());
+                                }
+                              } catch {
+                                logoBytes = null;
+                              }
+                              const matchedAdm = admissions.find(
+                                (a) =>
+                                  a.kodeProperty === inv.kodeProperty &&
+                                  a.nomorProperty === inv.nomorProperty
+                              );
+                              const sewaTotal =
+                                (inv.biayaSewa || 0) * (inv.jumlahPeriode || 1);
+                              const depTotal =
+                                (inv.depositTerm1 || 0) + (inv.depositTerm2 || 0);
+                              const blob = generateFinanceInvoicePdfBlob(
+                                {
+                                  nomorInvoice: inv.nomorInvoice,
+                                  tanggalInvoice: inv.tanggalInvoice,
+                                  jatuhTempo: inv.jatuhTempo,
+                                  kodeProperty: inv.kodeProperty,
+                                  nomorProperty: inv.nomorProperty,
+                                  namaPenghuni: matchedAdm?.nama || "-",
+                                  deskripsi:
+                                    inv.typeInvoice === "CSI"
+                                      ? `Tagihan Sewa & Deposit Unit ${inv.kodeProperty} - ${inv.nomorProperty}`
+                                      : `Pengeluaran: ${inv.reqBiaya || "Operasional Unit"}`,
+                                  jumlahPeriode: inv.jumlahPeriode || 1,
+                                  sewaFormatted: formatRp(sewaTotal),
+                                  depositFormatted: formatRp(depTotal),
+                                  totalTagihanFormatted: formatRp(computedTagihan),
+                                  dpFormatted: formatRp(inv.downPayment || 0),
+                                  fullPaymentFormatted: formatRp(inv.fullPayment || 0),
+                                  terbayarFormatted: formatRp(computedTerbayar),
+                                  sisaFormatted: formatRp(computedSisa),
+                                  status: inv.status,
+                                },
+                                logoBytes
+                              );
+                              triggerBlobDownload(blob, `Invoice-${inv.nomorInvoice}.pdf`);
+                              onNotify({
+                                type: "success",
+                                title: "Invoice Diunduh",
+                                message: `Invoice ${inv.nomorInvoice} berhasil diunduh.`,
+                              });
+                            }}
+                            className="px-3 py-1 rounded-full bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#38BDF8] text-[11px] font-bold text-gray-900 cursor-pointer"
+                          >
+                            PDF
+                          </button>
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -939,6 +1251,7 @@ export function FinanceView({
                 <th className="p-3 font-bold">Nama Penyewa</th>
                 <th className="p-3 font-bold">Harga Sewa</th>
                 <th className="p-3 font-bold">Periode Bayar</th>
+                <th className="p-3 font-bold">Jatuh Tempo</th>
                 <th className="p-3 font-bold">Kirim WA Reminder</th>
               </tr>
             </thead>
@@ -947,6 +1260,22 @@ export function FinanceView({
                 const adm = admissions.find(
                   (a) => a.kodeProperty === u.propertyCode && a.nomorProperty === u.unitNumber
                 );
+                const matchedInv = invoices.find(
+                  (inv) =>
+                    inv.kodeProperty === u.propertyCode &&
+                    inv.nomorProperty === u.unitNumber &&
+                    inv.typeInvoice === "CSI"
+                );
+                const dueDateStr =
+                  matchedInv?.jatuhTempo || adm?.tanggalSelesaiKontrak || adm?.tanggalCheckIn || "";
+                const todayStr = new Date().toISOString().slice(0, 10);
+                const diffDays = dueDateStr
+                  ? Math.round(
+                      (new Date(`${dueDateStr}T00:00:00`).getTime() -
+                        new Date(`${todayStr}T00:00:00`).getTime()) /
+                        86400000
+                    )
+                  : null;
                 return (
                   <tr key={u.id}>
                     <td className="p-3 font-bold text-gray-900">
@@ -971,17 +1300,50 @@ export function FinanceView({
                       {adm ? `Per ${adm.periodePembayaran} Bulan` : "-"}
                     </td>
                     <td className="p-3">
+                      {dueDateStr ? (
+                        <div className="space-y-0.5">
+                          <p className="font-bold text-gray-800">{dueDateStr}</p>
+                          {diffDays !== null && (
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                diffDays < 0
+                                  ? "bg-red-100 text-red-700"
+                                  : diffDays === 0
+                                  ? "bg-orange-100 text-orange-800"
+                                  : diffDays <= 7
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-blue-50 text-blue-700"
+                              }`}
+                            >
+                              {diffDays < 0
+                                ? `Lewat H+${Math.abs(diffDays)}`
+                                : diffDays === 0
+                                ? "JATUH TEMPO HARI INI"
+                                : `H-${diffDays} (${diffDays} hari lagi)`}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-gray-400">-</span>
+                      )}
+                    </td>
+                    <td className="p-3">
                       <div className="flex flex-wrap gap-1">
                         {(["H-7", "H-3", "JATUH TEMPO", "H+1"] as const).map((stage) => (
                           <button
                             key={stage}
                             type="button"
-                            onClick={() =>
-                              setWaPreview({
-                                unit: `${u.propertyCode} - ${u.unitNumber}`,
-                                text: buildWaReminderText(stage, u.propertyCode, u.unitNumber),
-                              })
-                            }
+                            onClick={() => {
+                              const text = buildWaReminderText(stage, u.propertyCode, u.unitNumber);
+                              const rawPhone = (adm?.noWhatsapp || "").replace(/\D/g, "");
+                              const waPhone = rawPhone.startsWith("0")
+                                ? `62${rawPhone.slice(1)}`
+                                : rawPhone;
+                              const url = waPhone
+                                ? `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`
+                                : `https://wa.me/?text=${encodeURIComponent(text)}`;
+                              window.open(url, "_blank", "noopener,noreferrer");
+                            }}
                             className="px-2 py-1 rounded bg-[#25D366]/15 hover:bg-[#25D366]/30 text-[#128C7E] text-[10px] font-bold cursor-pointer"
                           >
                             {stage}
@@ -1041,12 +1403,14 @@ export function FinanceView({
             <div className="bg-gray-50 rounded-xl p-3 border border-gray-200 text-xs space-y-1">
               <p>
                 Pemilik Unit:{" "}
-                <strong>{ownerInfo?.namaOwner || selectedUnit?.ownerName || "-"}</strong>
+                <strong>{ownerInfo?.namaOwner || propInfo?.ownerName || selectedUnit?.ownerName || "-"}</strong>
               </p>
               <p>
                 Rekening Tujuan:{" "}
                 <strong>
-                  {ownerInfo ? `${ownerInfo.bankName} - ${ownerInfo.noRekening}` : "BCA (Default)"}
+                  {ownerInfo
+                    ? `${ownerInfo.bankName} - ${ownerInfo.noRekening}`
+                    : propInfo?.noRekening || "Belum diatur di Master Property"}
                 </strong>
               </p>
               {tenantAdmissionForUnit && (
@@ -1064,10 +1428,9 @@ export function FinanceView({
                 </label>
                 <input
                   type="text"
-                  inputMode="numeric"
-                  value={pendapatanBruto}
-                  onChange={(e) => setPendapatanBruto(formatDotNumber(e.target.value))}
-                  className="w-full h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+                  readOnly
+                  value={formatDotNumber(effectiveBruto)}
+                  className="w-full h-9 px-3 rounded-lg bg-gray-100 border border-gray-200 text-xs font-bold text-gray-700 cursor-not-allowed"
                 />
               </div>
               <div>
@@ -1076,9 +1439,9 @@ export function FinanceView({
                 </label>
                 <input
                   type="number"
-                  value={feePct}
-                  onChange={(e) => setFeePct(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+                  readOnly
+                  value={effectiveFeePct}
+                  className="w-full h-9 px-3 rounded-lg bg-gray-100 border border-gray-200 text-xs font-bold text-gray-700 cursor-not-allowed"
                 />
               </div>
             </div>
@@ -1124,6 +1487,10 @@ export function FinanceView({
                 <span>Management Fee ({feePct}%)</span>
                 <span>- {formatRp(mgmtFeeNum)}</span>
               </div>
+              <div className="flex justify-between text-gray-600">
+                <span>Potongan IPL</span>
+                <span>- {formatRp(iplDeduction)}</span>
+              </div>
               <div className="flex justify-between text-red-700 font-semibold">
                 <span>Potongan Maintenance & Material</span>
                 <span>- {formatRp(totalMaintenanceDeduction + totalOtherDeduction)}</span>
@@ -1147,7 +1514,122 @@ export function FinanceView({
             <h3 className="text-sm font-extrabold text-gray-900">
               Riwayat Final Settlement & Transfer Owner
             </h3>
-            {settlements.length === 0 ? (
+            {editingSettlement ? (
+              <div className="bg-[#F7F7F8] rounded-2xl p-4 border border-gray-200 space-y-3 text-xs">
+                <div className="flex items-center justify-between border-b border-gray-200 pb-2">
+                  <div>
+                    <p className="font-extrabold text-gray-900">
+                      Detail Transfer — {editingSettlement.ownerName}
+                    </p>
+                    <p className="text-[11px] text-gray-500">
+                      {editingSettlement.kodeProperty} • {editingSettlement.nomorUnit} | Net:{" "}
+                      <span className="font-bold text-emerald-700">
+                        {formatRp(editingSettlement.netTransfer)}
+                      </span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingSettlement(null)}
+                    className="px-2.5 py-1 rounded-lg bg-gray-200 hover:bg-gray-300 text-[11px] font-bold text-gray-700 cursor-pointer"
+                  >
+                    ← Kembali
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                      Tanggal Transfer
+                    </label>
+                    <input
+                      type="date"
+                      value={editStlTanggal}
+                      onChange={(e) => setEditStlTanggal(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-lg bg-white border border-gray-200 font-semibold"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                      Periode
+                    </label>
+                    <input
+                      type="text"
+                      value={editStlPeriode}
+                      onChange={(e) => setEditStlPeriode(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-lg bg-white border border-gray-200 font-semibold"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                      Rekening / Bank Info
+                    </label>
+                    <input
+                      type="text"
+                      value={editStlBank}
+                      onChange={(e) => setEditStlBank(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-lg bg-white border border-gray-200 font-semibold"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                      Catatan Transfer
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Opsional..."
+                      value={editStlCatatan}
+                      onChange={(e) => setEditStlCatatan(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-lg bg-white border border-gray-200 font-semibold"
+                    />
+                  </div>
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <label className="block text-[11px] font-bold text-gray-600">
+                      Upload Bukti Bayar / Transfer
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleBuktiFileChange(e.target.files?.[0] || null)}
+                      className="block w-full text-[11px] text-gray-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-[#F5B014]/20 file:font-bold file:text-gray-900 hover:file:bg-[#F5B014]"
+                    />
+                    {editStlBukti && (
+                      <a
+                        href={editStlBukti}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="block mt-1.5 w-40 rounded-lg overflow-hidden border border-gray-200 bg-white"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={editStlBukti}
+                          alt="Bukti Transfer"
+                          className="w-full h-24 object-cover"
+                        />
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-gray-200">
+                  <button
+                    type="button"
+                    onClick={() => setEditingSettlement(null)}
+                    className="px-3 py-1.5 rounded-xl bg-gray-200 hover:bg-gray-300 text-[11px] font-bold text-gray-700 cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingStl}
+                    onClick={handleSaveSettlementEdit}
+                    className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-[11px] font-bold text-white cursor-pointer disabled:opacity-60"
+                  >
+                    {savingStl ? "Menyimpan..." : "Simpan Perubahan"}
+                  </button>
+                </div>
+              </div>
+            ) : settlements.length === 0 ? (
               <p className="text-xs text-gray-400 text-center py-10">
                 Belum ada riwayat settlement.
               </p>
@@ -1177,6 +1659,18 @@ export function FinanceView({
                       <span className="font-extrabold text-emerald-800">
                         Net: {formatRp(s.netTransfer)}
                       </span>
+                    </div>
+                    <div className="flex items-center justify-between pt-1.5">
+                      <span className="text-[10px] font-bold text-gray-500">
+                        {s.buktiTransfer ? "✅ Bukti bayar terlampir" : "⚠️ Belum ada bukti bayar"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openSettlementDetail(s)}
+                        className="px-2.5 py-1 rounded-lg bg-[#F5B014]/20 hover:bg-[#F5B014] text-gray-900 font-bold text-[10px] transition-colors cursor-pointer"
+                      >
+                        Detail / Bukti Bayar
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -1244,6 +1738,108 @@ export function FinanceView({
           </table>
         </div>
       )}
+
+      {/* TAB 6: LAPORAN REVENUE PENUH */}
+      {tab === "revenue-report" && (() => {
+        const totalJtpsBruto = dspRows.reduce((s, r) => s + r.jtps, 0);
+        const totalRevFhl = dspRows.reduce((s, r) => s + r.rev, 0);
+        const totalDspOwner = dspRows.reduce((s, r) => s + r.dspNet, 0);
+        const totalSettledTransfer = settlements.reduce((s, x) => s + x.netTransfer, 0);
+        const totalSettledRev = settlements.reduce((s, x) => s + x.managementFee, 0);
+        const totalCashInPaid = invoices
+          .filter((i) => i.typeInvoice === "CSI")
+          .reduce((s, i) => s + (i.downPayment || 0) + (i.fullPayment || 0), 0);
+        const totalPiutangUnpaid = receivables
+          .filter((r) => r.status === "Unpaid (Piutang)")
+          .reduce((s, r) => s + r.nominal, 0);
+
+        const propCodes = Array.from(new Set(units.map((u) => u.propertyCode))).sort();
+
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-white rounded-2xl border border-gray-200 p-4">
+                <p className="text-[11px] font-bold text-gray-500">Total Potensi Sewa (JTPS)</p>
+                <p className="text-lg font-extrabold text-gray-900 mt-1">{formatRp(totalJtpsBruto)}</p>
+                <p className="text-[10px] text-gray-500 mt-0.5">{dspRows.length} unit aktif/booking</p>
+              </div>
+              <div className="bg-blue-50/70 rounded-2xl border border-blue-200 p-4">
+                <p className="text-[11px] font-bold text-blue-800">Total Revenue FHL (Fee)</p>
+                <p className="text-lg font-extrabold text-blue-900 mt-1">{formatRp(totalRevFhl)}</p>
+                <p className="text-[10px] text-blue-700 mt-0.5">
+                  Terealisasi di Settlement: {formatRp(totalSettledRev)}
+                </p>
+              </div>
+              <div className="bg-emerald-50/70 rounded-2xl border border-emerald-200 p-4">
+                <p className="text-[11px] font-bold text-emerald-800">Total Cash In Terbayar</p>
+                <p className="text-lg font-extrabold text-emerald-900 mt-1">{formatRp(totalCashInPaid)}</p>
+                <p className="text-[10px] text-emerald-700 mt-0.5">
+                  Transfer ke Owner: {formatRp(totalSettledTransfer)}
+                </p>
+              </div>
+              <div className="bg-red-50/70 rounded-2xl border border-red-200 p-4">
+                <p className="text-[11px] font-bold text-red-800">Piutang Belum Tertagih</p>
+                <p className="text-lg font-extrabold text-red-900 mt-1">{formatRp(totalPiutangUnpaid)}</p>
+                <p className="text-[10px] text-red-700 mt-0.5">
+                  Estimasi Net Owner: {formatRp(totalDspOwner)}
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
+              <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
+                <h3 className="text-xs font-extrabold text-gray-900">
+                  Rincian Revenue & Distribusi per Properti
+                </h3>
+                <span className="text-[11px] font-bold text-gray-500">
+                  Sinkron otomatis dengan DSP Monitor, Invoice, & Final Transfer
+                </span>
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead className="bg-gray-50 border-b border-gray-200 text-gray-600">
+                  <tr>
+                    <th className="p-3 font-bold">Properti</th>
+                    <th className="p-3 font-bold">Unit Aktif</th>
+                    <th className="p-3 font-bold">JTPS (Bruto)</th>
+                    <th className="p-3 font-bold text-blue-700">Revenue FHL</th>
+                    <th className="p-3 font-bold text-emerald-700">Net Owner (DSP)</th>
+                    <th className="p-3 font-bold">Sudah Ditransfer</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {propCodes.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="p-6 text-center text-gray-400">
+                        Belum ada data properti.
+                      </td>
+                    </tr>
+                  ) : (
+                    propCodes.map((code) => {
+                      const rows = dspRows.filter((r) => r.propertyCode === code);
+                      const sumBruto = rows.reduce((s, r) => s + r.jtps, 0);
+                      const sumRev = rows.reduce((s, r) => s + r.rev, 0);
+                      const sumNet = rows.reduce((s, r) => s + r.dspNet, 0);
+                      const sumTransferred = settlements
+                        .filter((x) => x.kodeProperty === code)
+                        .reduce((s, x) => s + x.netTransfer, 0);
+                      return (
+                        <tr key={code}>
+                          <td className="p-3 font-extrabold text-gray-900">{code}</td>
+                          <td className="p-3">{rows.length} Unit</td>
+                          <td className="p-3 font-semibold">{formatRp(sumBruto)}</td>
+                          <td className="p-3 font-bold text-blue-700">{formatRp(sumRev)}</td>
+                          <td className="p-3 font-bold text-emerald-700">{formatRp(sumNet)}</td>
+                          <td className="p-3 font-extrabold text-gray-900">{formatRp(sumTransferred)}</td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Modal Preview Template WA Reminder */}
       {waPreview && (

@@ -208,8 +208,10 @@ export default function HomePage() {
               admissions={admissions}
               properties={properties}
               units={units}
+              showUnits={showUnits}
               onRefresh={loadAllData}
               onNotify={notify}
+              onSuccessRedirect={() => setActiveMenu("finance")}
             />
           )}
 
@@ -244,6 +246,7 @@ export default function HomePage() {
               receivables={receivables}
               settlements={settlements}
               invoices={invoices}
+              properties={properties}
               units={units}
               admissions={admissions}
               ownerAdmissions={ownerAdmissions}
@@ -274,6 +277,7 @@ export default function HomePage() {
             <OwnerAdmissionView
               ownerAdmissions={ownerAdmissions}
               properties={properties}
+              surveys={ownerSurveys}
               onRefresh={loadAllData}
             />
           )}
@@ -294,9 +298,11 @@ export default function HomePage() {
             <DatabaseView
               properties={properties}
               units={units}
+              pics={pics}
               showUnits={showUnits}
               admissions={admissions}
               onRefresh={loadAllData}
+              onNotify={notify}
             />
           )}
 

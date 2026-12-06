@@ -3,7 +3,7 @@ import { readDb, writeDb } from "@/lib/db";
 import { DepositAdjustment, OwnerSettlement } from "@/lib/types";
 
 export async function GET() {
-  const db = readDb();
+  const db = await readDb();
   return NextResponse.json({
     receivables: db.receivables,
     settlements: db.settlements,
@@ -14,7 +14,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
 
   // Proses Final Settlement & Transfer ke Pemilik Unit (otomatis memotong piutang Maintenance & Additional)
   if (body.kind === "process-settlement") {
@@ -86,7 +86,7 @@ export async function POST(req: Request) {
     }
 
     db.settlements.unshift(settlement);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ settlement }, { status: 201 });
   }
 
@@ -111,7 +111,7 @@ export async function POST(req: Request) {
     } else {
       db.depositAdjustments.push(adj);
     }
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ depositAdjustment: adj });
   }
 
@@ -120,7 +120,7 @@ export async function POST(req: Request) {
     const idx = db.invoices.findIndex((i) => i.id === inv.id);
     if (idx !== -1) {
       db.invoices[idx] = { ...db.invoices[idx], ...inv };
-      writeDb(db);
+      await writeDb(db);
       return NextResponse.json({ invoice: db.invoices[idx] });
     }
     const created = {
@@ -131,7 +131,7 @@ export async function POST(req: Request) {
         `${inv.typeInvoice === "CSO" ? "DSP" : "BOK"}${String(db.invoices.length + 1).padStart(5, "0")}`,
     };
     db.invoices.unshift(created);
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json({ invoice: created }, { status: 201 });
   }
 
@@ -140,14 +140,31 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   const body = await req.json();
-  const db = readDb();
+  const db = await readDb();
   if (body.kind === "mark-paid") {
     const idx = db.receivables.findIndex((r) => r.id === body.id);
     if (idx !== -1) {
       db.receivables[idx].status = "Paid";
-      writeDb(db);
+      await writeDb(db);
       return NextResponse.json({ receivable: db.receivables[idx] });
     }
+  }
+  if (body.kind === "update-settlement") {
+    const idx = db.settlements.findIndex((s) => s.id === body.id);
+    if (idx === -1) {
+      return NextResponse.json({ error: "Data settlement tidak ditemukan." }, { status: 404 });
+    }
+    const existing = db.settlements[idx];
+    db.settlements[idx] = {
+      ...existing,
+      tanggalTransfer: body.tanggalTransfer ?? existing.tanggalTransfer,
+      periode: body.periode ?? existing.periode,
+      bankInfo: body.bankInfo ?? existing.bankInfo,
+      buktiTransfer: body.buktiTransfer !== undefined ? body.buktiTransfer : existing.buktiTransfer,
+      catatanTransfer: body.catatanTransfer !== undefined ? body.catatanTransfer : existing.catatanTransfer,
+    };
+    await writeDb(db);
+    return NextResponse.json({ settlement: db.settlements[idx] });
   }
   return NextResponse.json({ error: "Not found" }, { status: 404 });
 }

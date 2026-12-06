@@ -5,7 +5,7 @@ import { DoneUnitEntry, ShowUnitRequest } from "@/lib/types";
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status");
-  const db = readDb();
+  const db = await readDb();
 
   let list = [...db.showUnits];
   if (status) {
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Field bertanda * wajib diisi." }, { status: 400 });
   }
 
-  const db = readDb();
+  const db = await readDb();
   const now = new Date().toISOString();
   const created: ShowUnitRequest = {
     id: `su-${Date.now()}`,
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
   };
 
   db.showUnits.push(created);
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ showUnit: created }, { status: 201 });
 }
 
@@ -78,7 +78,7 @@ export async function PATCH(req: Request) {
     doneUnits?: DoneUnitEntry[];
   };
 
-  const db = readDb();
+  const db = await readDb();
   const idx = db.showUnits.findIndex((item) => item.id === id);
   if (idx === -1) {
     return NextResponse.json({ error: "Data show unit tidak ditemukan." }, { status: 404 });
@@ -113,6 +113,6 @@ export async function PATCH(req: Request) {
     };
   }
 
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json({ showUnit: db.showUnits[idx] });
 }

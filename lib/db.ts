@@ -1,9 +1,17 @@
 import fs from "fs";
 import path from "path";
+import { neon } from "@neondatabase/serverless";
 import { LocalDatabase } from "./types";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const DB_PATH = path.join(DATA_DIR, "db.json");
+const DB_PATH = path.join(process.cwd(), "data", "db.json");
+
+function getSql() {
+  const url = process.env.DATABASE_URL;
+  if (!url) {
+    throw new Error("DATABASE_URL belum diatur di .env.local");
+  }
+  return neon(url);
+}
 
 const INITIAL_DB: LocalDatabase = {
   users: [
@@ -37,95 +45,8 @@ const INITIAL_DB: LocalDatabase = {
     { code: "BDW", name: "BDW - Budi Darmawan" },
     { code: "KDP", name: "KDP - Karina Dwi Putri" },
   ],
-  showUnits: [
-    {
-      id: "su-1",
-      nama: "Andrie",
-      noWhatsapp: "08111 1111 1111",
-      tanggalShowUnit: "2026-07-15",
-      jamShowUnit: "17:00",
-      rencanaCheckIn: "",
-      referral: "Security",
-      namaReferral: "Ramdhani",
-      kodeProperty: "PRS",
-      kodePic: "SAM",
-      typeUnitDiminati: "All",
-      rangeBudget: "",
-      catatanAwal: "",
-      status: "Pending",
-      createdAt: "2026-07-14T08:00:00.000Z",
-      updatedAt: "2026-07-14T08:00:00.000Z",
-    },
-    {
-      id: "su-2",
-      nama: "Rizky",
-      noWhatsapp: "08122 3344 5566",
-      tanggalShowUnit: "2026-07-15",
-      jamShowUnit: "19:30",
-      rencanaCheckIn: "2026-07-20",
-      referral: "Agen",
-      namaReferral: "Dina",
-      kodeProperty: "TCS",
-      kodePic: "BDW",
-      typeUnitDiminati: "1 BR",
-      rangeBudget: "4.500.000",
-      catatanAwal: "Prefer view kota",
-      status: "Pending",
-      createdAt: "2026-07-14T08:05:00.000Z",
-      updatedAt: "2026-07-14T08:05:00.000Z",
-    },
-    {
-      id: "su-3",
-      nama: "Anita",
-      noWhatsapp: "08133 9988 7766",
-      tanggalShowUnit: "2026-07-16",
-      jamShowUnit: "15:00",
-      rencanaCheckIn: "2026-07-25",
-      referral: "Lainnya",
-      namaReferral: "Instagram",
-      kodeProperty: "KNG",
-      kodePic: "KDP",
-      typeUnitDiminati: "Studio",
-      rangeBudget: "3.800.000",
-      catatanAwal: "",
-      status: "Pending",
-      createdAt: "2026-07-14T08:10:00.000Z",
-      updatedAt: "2026-07-14T08:10:00.000Z",
-    },
-  ],
-  admissions: [
-    {
-      id: "adm-1",
-      nama: "SENNA FAVIAN TJONNADI",
-      noWhatsapp: "08123 4567 8910",
-      idType: "KTP",
-      noId: "3201 1026 0794 0003",
-      alamat: "WARU JAYA, RT/RW 006/005, WARUJAYA, PARUNG, KAB. BOGOR, JAWA BARAT",
-      tanggalShowUnit: "2026-07-14",
-      tanggalCheckIn: "2026-07-31",
-      referral: "Agen",
-      namaReferral: "Intan",
-      kodePic: "MAP",
-      kodeProperty: "PRS",
-      nomorProperty: "3/B08/05",
-      tanggalMulaiKontrak: "2026-07-31",
-      tanggalSelesaiKontrak: "2026-10-31",
-      masaSewa: "3",
-      periodePembayaran: "1",
-      hargaSewa: "4.250.000",
-      depositSewa: "3.500.000",
-      tanggalDeposit: "2026-07-31",
-      depositSewaTermin2: "1.750.000",
-      tanggalDepositTermin2: "2026-08-31",
-      ktpPhoto: null,
-      handoverPhotos: [null, null, null],
-      contractNumber: "001/FHL/VII/2026",
-      signedContractFile: null,
-      signedContractName: null,
-      createdAt: "2026-07-14T09:00:00.000Z",
-      updatedAt: "2026-07-14T09:00:00.000Z",
-    },
-  ],
+  showUnits: [],
+  admissions: [],
   logistics: [
     { id: "log-1", sku: "MAT-AC-01", name: "Freon R32 + Jasa Isi", category: "AC", stock: 12, minStock: 4, unit: "tabung", unitPrice: 185000 },
     { id: "log-2", sku: "MAT-PL-01", name: "Kran Wastafel Stainless", category: "Plumbing", stock: 8, minStock: 3, unit: "pcs", unitPrice: 145000 },
@@ -133,192 +54,14 @@ const INITIAL_DB: LocalDatabase = {
     { id: "log-4", sku: "MAT-PL-02", name: "Selang Flexible Shower", category: "Plumbing", stock: 5, minStock: 3, unit: "pcs", unitPrice: 95000 },
     { id: "log-5", sku: "MAT-FN-01", name: "Engsel Pintu Lemari Slowmotion", category: "Furniture", stock: 16, minStock: 5, unit: "pcs", unitPrice: 35000 },
   ],
-  maintenanceTickets: [
-    {
-      id: "mt-1",
-      ticketNo: "WO-2026-001",
-      tanggal: "2026-07-14",
-      kodeProperty: "PRS",
-      nomorUnit: "3/B08/05",
-      pelapor: "SENNA FAVIAN TJONNADI (Tenant)",
-      kategori: "Plumbing",
-      deskripsi: "Kran wastafel kamar mandi bocor menetes terus",
-      picTeknisi: "BDW",
-      materials: [
-        { itemId: "log-2", itemName: "Kran Wastafel Stainless", qty: 1, unitPrice: 145000, subtotal: 145000 },
-      ],
-      biayaJasa: 100000,
-      totalBiaya: 245000,
-      chargeTo: "Owner",
-      status: "Done",
-      postedToFinance: true,
-      settledInTransferId: null,
-      createdAt: "2026-07-14T10:00:00.000Z",
-    },
-    {
-      id: "mt-2",
-      ticketNo: "WO-2026-002",
-      tanggal: "2026-07-14",
-      kodeProperty: "KNG",
-      nomorUnit: "1/C03/02",
-      pelapor: "Inspeksi Internal",
-      kategori: "AC",
-      deskripsi: "AC kurang dingin sebelum unit dipasarkan",
-      picTeknisi: "SAM",
-      materials: [
-        { itemId: "log-1", itemName: "Freon R32 + Jasa Isi", qty: 1, unitPrice: 185000, subtotal: 185000 },
-      ],
-      biayaJasa: 75000,
-      totalBiaya: 260000,
-      chargeTo: "Owner",
-      status: "Done",
-      postedToFinance: true,
-      settledInTransferId: null,
-      createdAt: "2026-07-14T11:30:00.000Z",
-    },
-  ],
-  additionalRequests: [
-    {
-      id: "add-1",
-      tanggal: "2026-07-14",
-      kodeProperty: "PRS",
-      nomorUnit: "3/B08/05",
-      namaPemohon: "SENNA FAVIAN TJONNADI",
-      jenisRequest: "Extra Access Card",
-      keterangan: "Tambahan 1 kartu akses lift & parkir",
-      biaya: 150000,
-      chargeTo: "Tenant",
-      status: "Approved",
-      postedToFinance: true,
-      createdAt: "2026-07-14T12:00:00.000Z",
-    },
-  ],
-  receivables: [
-    {
-      id: "fin-1",
-      tanggal: "2026-07-14",
-      sumber: "Maintenance & Logistic",
-      refId: "mt-1",
-      kodeProperty: "PRS",
-      nomorUnit: "3/B08/05",
-      pihakTertagih: "Bpk. Hendra Wijaya",
-      chargeTo: "Owner",
-      deskripsi: "WO-2026-001: Kran Wastafel Stainless (1) + Jasa Teknisi",
-      nominal: 245000,
-      status: "Unpaid (Piutang)",
-      settlementId: null,
-    },
-    {
-      id: "fin-2",
-      tanggal: "2026-07-14",
-      sumber: "Maintenance & Logistic",
-      refId: "mt-2",
-      kodeProperty: "KNG",
-      nomorUnit: "1/C03/02",
-      pihakTertagih: "Ibu Ratna Sari",
-      chargeTo: "Owner",
-      deskripsi: "WO-2026-002: Freon R32 + Jasa Isi (1) + Jasa Teknisi",
-      nominal: 260000,
-      status: "Unpaid (Piutang)",
-      settlementId: null,
-    },
-    {
-      id: "fin-3",
-      tanggal: "2026-07-14",
-      sumber: "Additional & Request",
-      refId: "add-1",
-      kodeProperty: "PRS",
-      nomorUnit: "3/B08/05",
-      pihakTertagih: "SENNA FAVIAN TJONNADI",
-      chargeTo: "Tenant",
-      deskripsi: "Extra Access Card (1 kartu)",
-      nominal: 150000,
-      status: "Unpaid (Piutang)",
-      settlementId: null,
-    },
-  ],
+  maintenanceTickets: [],
+  additionalRequests: [],
+  receivables: [],
   settlements: [],
   depositAdjustments: [],
-  ownerSurveys: [
-    {
-      id: "os-1",
-      namaOwner: "Bpk. Antonius",
-      noWhatsapp: "08155 7788 9900",
-      kodeProperty: "TCS",
-      nomorUnit: "2/C19/08",
-      tanggalSurvey: "2026-07-15",
-      jamSurvey: "11:00",
-      picSurvey: "MAP",
-      catatanStandardisasi: "Perlu cek water heater & kelengkapan dapur",
-      status: "Pending",
-    },
-  ],
-  ownerAdmissions: [
-    {
-      id: "oa-1",
-      namaOwner: "Bpk. Hendra Wijaya",
-      noWhatsapp: "08119 8877 6655",
-      noKtp: "3174 0912 0880 0001",
-      bankName: "BCA",
-      noRekening: "5270 1122 33",
-      kodeProperty: "PRS",
-      nomorUnit: "3/B08/05",
-      typeUnit: "2 BR",
-      managementFeePct: 10,
-      tanggalMulai: "2026-07-01",
-      createdAt: "2026-07-01T08:00:00.000Z",
-    },
-  ],
-  invoices: [
-    {
-      id: "inv-1",
-      tanggalInvoice: "2026-07-18",
-      kodeProperty: "PRS",
-      nomorProperty: "2/C01/06",
-      typeInvoice: "CSI",
-      nomorInvoice: "BOK00070",
-      status: "Open",
-      jatuhTempo: "2026-07-25",
-      jumlahTagihan: 3500000,
-      sisaTagihan: 1750000,
-    },
-    {
-      id: "inv-2",
-      tanggalInvoice: "2026-07-18",
-      kodeProperty: "PRS",
-      nomorProperty: "1/A03/08",
-      typeInvoice: "CSO",
-      nomorInvoice: "DSP00035",
-      status: "Open",
-      jatuhTempo: "2026-07-18",
-      jumlahTagihan: 3800000,
-      sisaTagihan: 3800000,
-    },
-    {
-      id: "inv-3",
-      tanggalInvoice: "2026-07-10",
-      kodeProperty: "PRS",
-      nomorProperty: "3/A15/03",
-      typeInvoice: "CSI",
-      nomorInvoice: "WE00015",
-      status: "Paid",
-      jatuhTempo: "2026-07-15",
-      jumlahTagihan: 550000,
-      sisaTagihan: 0,
-    },
-    {
-      id: "inv-4",
-      tanggalInvoice: "2026-07-18",
-      kodeProperty: "PRS",
-      nomorProperty: "3/A15/03",
-      typeInvoice: "CSO",
-      nomorInvoice: "IPL00042",
-      status: "Paid",
-      jatuhTempo: "2026-07-20",
-      jumlahTagihan: 420000,
-      sisaTagihan: 0,
-    },
-  ],
+  ownerSurveys: [],
+  ownerAdmissions: [],
+  invoices: [],
   vendors: [
     {
       id: "vnd-1",
@@ -347,103 +90,53 @@ const INITIAL_DB: LocalDatabase = {
       address: "Pengadegan Timur",
       notes: "Material bangunan & plumbing",
     },
-    {
-      id: "vnd-4",
-      supplierName: "SHOPEE ONLINE",
-      contactPerson: "RANDOM",
-      phone: "-",
-      email: "",
-      address: "Online Marketplace",
-      notes: "Pembelian sparepart & aksesoris",
-    },
   ],
   stockPurchases: [],
-  vendorPayments: [
-    {
-      id: "vp-1",
-      namaVendor: "WADS SIPIL",
-      pic: "WADUNG",
-      tanggal: "2026-10-30",
-      nomorUnit: "1/C07/10",
-      jenisPerbaikan: "Nat KM",
-      qty: 1,
-      satuan: "Unit",
-      hargaSatuan: 50000,
-      total: 50000,
-      status: "Unpaid",
-    },
-    {
-      id: "vp-2",
-      namaVendor: "WADS SIPIL",
-      pic: "WADUNG",
-      tanggal: "2026-10-30",
-      nomorUnit: "1/C07/10",
-      jenisPerbaikan: "Waterproofing Ex Rembes",
-      qty: 1,
-      satuan: "Unit",
-      hargaSatuan: 100000,
-      total: 100000,
-      status: "Unpaid",
-    },
-  ],
-  parkingMembers: [
-    {
-      id: "pm-1",
-      noUnit: "2/C12/16",
-      plat: "AD 5809 WU",
-      jenisKendaraan: "MOTOR",
-      status: "Familien Haus Living",
-      nama: "Handika Kusuma Aji",
-      email: "handika.aji.ha@gmail.com",
-      bayarVia: "QRIS",
-      jumlah: 175000,
-      trfGradeo: 135000,
-    },
-    {
-      id: "pm-2",
-      noUnit: "3/A15/03",
-      plat: "BN 5646 VJ",
-      jenisKendaraan: "MOTOR",
-      status: "Familien Haus Living",
-      nama: "Surya Pratama",
-      email: "suryapratama1098@gmail.com",
-      bayarVia: "QRIS",
-      jumlah: 375000,
-      trfGradeo: 315000,
-    },
-  ],
-  dailyTasks: [
-    {
-      id: "dt-1",
-      tanggal: "2026-11-28",
-      hari: "Sabtu",
-      divisi: "Teknis",
-      pic: "Jajang",
-      unitProject: "2/A12/S",
-      pekerjaan: "Proses TV T. Fitri di OPIS",
-      deskripsi: "Pengecekan & pemasangan unit TV",
-      jam: "11:12 WIB",
-      status: "On Progress",
-      linkUpdate: "",
-    },
-  ],
+  vendorPayments: [],
+  parkingMembers: [],
+  dailyTasks: [],
 };
 
-function ensureDb(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (!fs.existsSync(DB_PATH)) {
-    fs.writeFileSync(DB_PATH, JSON.stringify(INITIAL_DB, null, 2), "utf-8");
-  }
-}
+const globalForDb = globalThis as unknown as {
+  __familienDbCache?: LocalDatabase;
+  __familienDbInitPromise?: Promise<LocalDatabase>;
+};
 
-export function readDb(): LocalDatabase {
-  ensureDb();
-  const raw = fs.readFileSync(DB_PATH, "utf-8");
-  const parsed = JSON.parse(raw) as Partial<LocalDatabase>;
-  // Merge defaults if upgrading an existing db.json
-  return {
+async function initAndLoadFromNeon(): Promise<LocalDatabase> {
+  const sql = getSql();
+  await sql`
+    CREATE TABLE IF NOT EXISTS app_state (
+      id TEXT PRIMARY KEY,
+      data JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  const rows = await sql`SELECT data FROM app_state WHERE id = 'main' LIMIT 1`;
+  let parsed: Partial<LocalDatabase>;
+
+  if (rows.length === 0) {
+    let seed: LocalDatabase = INITIAL_DB;
+    if (fs.existsSync(DB_PATH)) {
+      try {
+        const raw = fs.readFileSync(DB_PATH, "utf-8");
+        const fileParsed = JSON.parse(raw) as Partial<LocalDatabase>;
+        seed = { ...INITIAL_DB, ...fileParsed };
+      } catch {
+        seed = INITIAL_DB;
+      }
+    }
+    await sql`
+      INSERT INTO app_state (id, data)
+      VALUES ('main', ${JSON.stringify(seed)}::jsonb)
+      ON CONFLICT (id) DO NOTHING
+    `;
+    parsed = seed;
+  } else {
+    parsed = (rows[0]?.data || {}) as Partial<LocalDatabase>;
+  }
+
+  const merged: LocalDatabase = {
     ...INITIAL_DB,
     ...parsed,
     logistics: parsed.logistics ?? INITIAL_DB.logistics,
@@ -461,9 +154,28 @@ export function readDb(): LocalDatabase {
     parkingMembers: parsed.parkingMembers ?? INITIAL_DB.parkingMembers,
     dailyTasks: parsed.dailyTasks ?? INITIAL_DB.dailyTasks,
   };
+  globalForDb.__familienDbCache = merged;
+  return merged;
 }
 
-export function writeDb(data: LocalDatabase): void {
-  ensureDb();
-  fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), "utf-8");
+export async function readDb(): Promise<LocalDatabase> {
+  if (globalForDb.__familienDbCache) {
+    return globalForDb.__familienDbCache;
+  }
+  if (!globalForDb.__familienDbInitPromise) {
+    globalForDb.__familienDbInitPromise = initAndLoadFromNeon().finally(() => {
+      globalForDb.__familienDbInitPromise = undefined;
+    });
+  }
+  return globalForDb.__familienDbInitPromise;
+}
+
+export async function writeDb(data: LocalDatabase): Promise<void> {
+  globalForDb.__familienDbCache = data;
+  const sql = getSql();
+  await sql`
+    INSERT INTO app_state (id, data, updated_at)
+    VALUES ('main', ${JSON.stringify(data)}::jsonb, NOW())
+    ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()
+  `;
 }

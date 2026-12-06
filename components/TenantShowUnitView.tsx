@@ -67,7 +67,7 @@ export function TenantShowUnitView({
   const pendingList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return showUnits
-      .filter((s) => s.status === "Pending")
+      .filter((s) => s.status === "Pending" || s.status === "Cancelled")
       .filter((s) =>
         !q
           ? true

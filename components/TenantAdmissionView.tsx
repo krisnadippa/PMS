@@ -1,9 +1,12 @@
 "use client";
 import React, { useState } from "react";
-import { PropertyMaster, TenantAdmission, UnitMaster } from "@/lib/types";
+import { PropertyMaster, ShowUnitRequest, TenantAdmission, UnitMaster } from "@/lib/types";
 import { SplitDateInput } from "./SplitDateInput";
 import { ImageLightbox } from "./ImageLightbox";
-import { generateSimplePdfBlob, triggerBlobDownload } from "@/lib/pdf-generator";
+import {
+  openOfficialContractPrint,
+  openOfficialOccupancyPrint,
+} from "@/lib/official-documents";
 import { PopupState } from "./PopupFeedback";
 import { formatDotNumber } from "@/lib/currency";
 
@@ -11,19 +14,23 @@ interface TenantAdmissionViewProps {
   admissions: TenantAdmission[];
   properties: PropertyMaster[];
   units: UnitMaster[];
+  showUnits?: ShowUnitRequest[];
   onRefresh: () => Promise<void>;
   onNotify: (p: Omit<PopupState, "open">) => void;
+  onSuccessRedirect?: () => void;
 }
 
 export function TenantAdmissionView({
   admissions,
   properties,
   units,
+  showUnits = [],
   onRefresh,
   onNotify,
+  onSuccessRedirect,
 }: TenantAdmissionViewProps) {
-  const initial = admissions[0];
-  const [activeId, setActiveId] = useState<string>(initial?.id || "");
+  const initial = undefined as TenantAdmission | undefined;
+  const [activeId, setActiveId] = useState<string>("");
   const [isEditing, setIsEditing] = useState(true);
 
   const [nama, setNama] = useState(initial?.nama || "");
@@ -183,8 +190,9 @@ export function TenantAdmissionView({
         onNotify({
           type: "success",
           title: "Berhasil Disimpan",
-          message: "Data Tenant Admission & dokumen berhasil disimpan ke database lokal.",
+          message: "Data Tenant Admission & dokumen berhasil disimpan.",
         });
+        onSuccessRedirect?.();
       }
     } finally {
       setSaving(false);
@@ -192,42 +200,51 @@ export function TenantAdmissionView({
   };
 
   const handleDownloadContract = () => {
-    const fullNumber = `SPS - ${contractNumber || "DRAFT"}`;
-    const blob = generateSimplePdfBlob("FAMILIEN HAUS LIVING - CONTRACT AGREEMENT", [
-      `Contract Number : ${fullNumber}`,
-      `Tenant Name     : ${nama || "-"}`,
-      `${idType} Number      : ${noId || "-"}`,
-      `Address         : ${alamat || "-"}`,
-      `WhatsApp        : ${noWhatsapp || "-"}`,
-      `Property / Unit : ${kodeProperty} / ${nomorProperty || "-"}`,
-      `Check-In Date   : ${tanggalCheckIn || "-"}`,
-      `Contract Period : ${tanggalMulaiKontrak || "-"} s/d ${tanggalSelesaiKontrak || "-"} (${masaSewa} Bulan)`,
-      `Payment Cycle   : Per ${periodePembayaran} Bulan`,
-      `Rental Price    : Rp ${hargaSewa || "-"}`,
-      `Deposit Term 1  : Rp ${depositSewa || "-"} (${tanggalDeposit || "-"})`,
-      `Deposit Term 2  : Rp ${depositSewaTermin2 || "-"} (${tanggalDepositTermin2 || "-"})`,
-      "",
-      "NOTE: Dokumen ini wajib ditandatangani oleh Tenant dan dibubuhi E-Meterai.",
-    ]);
-    triggerBlobDownload(blob, `Contract-Agreement-${nama || "Tenant"}.pdf`);
+    const propName =
+      properties.find((p) => p.code === kodeProperty)?.name || "Apartemen Pancoran Riverside";
+    openOfficialContractPrint({
+      contractNumber,
+      nama,
+      idType,
+      noId,
+      alamat,
+      namaApartemen: propName,
+      nomorProperty,
+      tanggalMulai: tanggalMulaiKontrak,
+      tanggalSelesai: tanggalSelesaiKontrak,
+      masaSewa,
+      periodePembayaran,
+      hargaSewa,
+      depositSewa,
+      tanggalDeposit,
+      depositSewaTermin2,
+      tanggalDepositTermin2,
+      tanggalCheckIn,
+    });
   };
 
   const handleDownloadOccupancyPermit = () => {
-    const blob = generateSimplePdfBlob("SURAT LAPOR HUNI (OCCUPANCY PERMIT)", [
-      `Kepada Yth. Pengelola Apartemen (${kodeProperty})`,
-      "",
-      `Dengan ini kami melaporkan penghuni baru unit ${nomorProperty || "-"}:`,
-      `Nama Penghuni   : ${nama || "-"}`,
-      `No. ${idType}         : ${noId || "-"}`,
-      `No. WhatsApp    : ${noWhatsapp || "-"}`,
-      `Tanggal Masuk   : ${tanggalCheckIn || "-"}`,
-      `Masa Tinggal    : ${masaSewa || "-"} Bulan`,
-      `Nomor Kontrak   : SPS - ${contractNumber || "-"}`,
-      "",
-      "Hormat kami,",
-      "FAMILIEN HAUS LIVING - Property Management",
-    ]);
-    triggerBlobDownload(blob, `Occupancy-Permit-${nama || "Tenant"}.pdf`);
+    const propName =
+      properties.find((p) => p.code === kodeProperty)?.name || "Apartemen Pancoran Riverside";
+    openOfficialOccupancyPrint({
+      contractNumber,
+      nama,
+      idType,
+      noId,
+      alamat,
+      namaApartemen: propName,
+      nomorProperty,
+      tanggalMulai: tanggalMulaiKontrak,
+      tanggalSelesai: tanggalSelesaiKontrak,
+      masaSewa,
+      periodePembayaran,
+      hargaSewa,
+      depositSewa,
+      tanggalDeposit,
+      depositSewaTermin2,
+      tanggalDepositTermin2,
+      tanggalCheckIn,
+    });
   };
 
   const handleDownloadSignedContract = () => {
@@ -262,11 +279,16 @@ export function TenantAdmissionView({
           <select
             value={activeId}
             onChange={(e) => {
+              if (!e.target.value) {
+                handleNewAdmission();
+                return;
+              }
               const found = admissions.find((a) => a.id === e.target.value);
               if (found) loadRecord(found);
             }}
             className="h-8 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold text-gray-800"
           >
+            <option value="">-- Pilih Data Tenant --</option>
             {admissions.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.nama} ({a.kodeProperty} - {a.nomorProperty})
@@ -274,13 +296,48 @@ export function TenantAdmissionView({
             ))}
           </select>
         </div>
-        <button
-          type="button"
-          onClick={handleNewAdmission}
-          className="px-3.5 py-1.5 rounded-xl bg-[#F5B014] hover:bg-[#E09F0D] text-xs font-bold text-gray-900 cursor-pointer"
-        >
-          + Admission Baru
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {showUnits.length > 0 && (
+            <select
+              defaultValue=""
+              onChange={(e) => {
+                const su = showUnits.find((s) => s.id === e.target.value);
+                if (!su) return;
+                handleNewAdmission();
+                setNama(su.nama || "");
+                setNoWhatsapp(su.noWhatsapp || "");
+                setKodeProperty(su.kodeProperty || "PRS");
+                setNomorProperty(su.doneUnits?.[0]?.unitNumber || "");
+                setTanggalShowUnit(su.tanggalShowUnit || "");
+                setTanggalCheckIn(su.rencanaCheckIn || "");
+                setReferral(su.referral || "");
+                setNamaReferral(su.namaReferral || "");
+                setKodePic(su.kodePic || "");
+                onNotify({
+                  type: "success",
+                  title: "Data Show Unit Diambil",
+                  message: `Data calon penghuni "${su.nama}" (${su.kodeProperty}) siap dilengkapi.`,
+                });
+                e.target.value = "";
+              }}
+              className="h-8 px-3 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-900 cursor-pointer"
+            >
+              <option value="">Ambil dari Show Unit...</option>
+              {showUnits.map((su) => (
+                <option key={su.id} value={su.id}>
+                  {su.nama} ({su.kodeProperty} | {su.tanggalShowUnit})
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            onClick={handleNewAdmission}
+            className="px-3.5 py-1.5 rounded-xl bg-[#F5B014] hover:bg-[#E09F0D] text-xs font-bold text-gray-900 cursor-pointer"
+          >
+            + Admission Baru
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

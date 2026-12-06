@@ -91,3 +91,75 @@ export function PopupFeedback({ popup, onClose }: PopupFeedbackProps) {
     </div>
   );
 }
+
+interface ConfirmModalProps {
+  open: boolean;
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+export function ConfirmModal({
+  open,
+  title,
+  message,
+  confirmLabel = "Ya, Lanjutkan",
+  danger = false,
+  onConfirm,
+  onCancel,
+}: ConfirmModalProps) {
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[105] bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+      onClick={onCancel}
+    >
+      <div
+        className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-gray-100 text-center space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          className={`w-12 h-12 mx-auto rounded-2xl border flex items-center justify-center ${
+            danger
+              ? "bg-red-50 text-red-600 border-red-200"
+              : "bg-amber-50 text-amber-600 border-amber-200"
+          }`}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+        </div>
+        <div className="space-y-1">
+          <h3 className="text-base font-extrabold text-gray-900">{title}</h3>
+          <p className="text-xs text-gray-600 leading-relaxed">{message}</p>
+        </div>
+        <div className="flex gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="flex-1 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700 cursor-pointer"
+          >
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className={`flex-1 py-2 rounded-xl border text-xs font-bold text-gray-900 cursor-pointer ${
+              danger
+                ? "bg-[#FF7B7B] hover:bg-[#F25C5C] border-[#D94343]"
+                : "bg-[#65C484] hover:bg-[#52B572] border-[#4A9F65]"
+            }`}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -436,15 +436,15 @@ export function InvoiceTrackingSection({
                 <span className="text-sm font-extrabold text-gray-900">{formatRp(totalOut)}</span>
               </div>
             </div>
-
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-[#65C484] hover:bg-[#52B572] border border-[#4A9F65] text-xs font-bold text-gray-900 cursor-pointer"
-            >
-              Simpan Invoice Cash In / Cash Out
-            </button>
           </div>
         </div>
+
+        <button
+          type="submit"
+          className="w-full py-3 rounded-2xl bg-[#65C484] hover:bg-[#52B572] border border-[#4A9F65] text-xs font-extrabold text-gray-900 cursor-pointer shadow-sm"
+        >
+          Simpan Invoice Cash In / Cash Out
+        </button>
       </form>
     );
   }

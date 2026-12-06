@@ -16,7 +16,7 @@ import { PopupState } from "./PopupFeedback";
 import { formatDotNumber, parseDotNumber } from "@/lib/currency";
 import { SplitDateInput, SplitTimeInput } from "./SplitDateInput";
 import { ImageLightbox } from "./ImageLightbox";
-import { generateSimplePdfBlob, triggerBlobDownload } from "@/lib/pdf-generator";
+import { generateWorkOrderInvoicePdfBlob, triggerBlobDownload } from "@/lib/pdf-generator";
 import { VendorSupplySection } from "./VendorSupplySection";
 import { DailyTaskBoardSection } from "./DailyTaskBoardSection";
 
@@ -253,20 +253,43 @@ export function MaintenanceLogisticView({
     });
   };
 
-  const handleDownloadInvoice = (t: MaintenanceTicket) => {
-    const blob = generateSimplePdfBlob("FAMILIEN HAUS LIVING - INVOICE WORK ORDER", [
-      `No. Work Order : ${t.ticketNo}`,
-      `Tanggal        : ${t.tanggal} (${t.jamMulai || "10:00"})`,
-      `Property/Unit  : ${t.kodeProperty} - ${t.nomorUnit}`,
-      `Request By     : ${t.pelapor}`,
-      `Kode Kerja     : ${t.kodeKerja || "Teknis"} (${t.kodeVendor || "Int"})`,
-      `Petugas        : ${t.picTeknisi}`,
-      `Pekerjaan      : ${t.deskripsi}`,
-      `Quantity       : ${t.qty || 1} ${t.satuan || "Unit"}`,
-      `Total Tagihan  : ${formatRp(t.totalBiaya)}`,
-      `Status Bayar   : ${t.statusBayar || "Unpaid"}`,
-    ]);
+  const handleDownloadInvoice = async (t: MaintenanceTicket) => {
+    let logoBytes: Uint8Array | null = null;
+    try {
+      const res = await fetch("/logo-familien.jpg");
+      if (res.ok) {
+        const buf = await res.arrayBuffer();
+        logoBytes = new Uint8Array(buf);
+      }
+    } catch {
+      logoBytes = null;
+    }
+
+    const blob = generateWorkOrderInvoicePdfBlob(
+      {
+        ticketNo: t.ticketNo,
+        tanggal: t.tanggal,
+        jamMulai: t.jamMulai,
+        kodeProperty: t.kodeProperty,
+        nomorUnit: t.nomorUnit,
+        pelapor: t.pelapor,
+        kodeKerja: t.kodeKerja,
+        kodeVendor: t.kodeVendor,
+        picTeknisi: t.picTeknisi,
+        deskripsi: t.deskripsi,
+        qty: t.qty,
+        satuan: t.satuan,
+        totalBiayaFormatted: formatRp(t.totalBiaya),
+        statusBayar: t.statusBayar,
+      },
+      logoBytes
+    );
     triggerBlobDownload(blob, `Invoice-${t.ticketNo}.pdf`);
+    onNotify({
+      type: "success",
+      title: "Invoice Diunduh",
+      message: `Invoice ${t.ticketNo} berhasil diunduh.`,
+    });
   };
 
   const handleRestock = async (itemId: string) => {

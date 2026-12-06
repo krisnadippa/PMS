@@ -3,6 +3,9 @@ export type UnitStatus = "Available" | "Active" | "Booking" | "Standardisasi";
 export interface PropertyMaster {
   code: string;
   name: string;
+  ownerName?: string;
+  alamat?: string;
+  noRekening?: string;
 }
 
 export interface UnitMaster {
@@ -219,6 +222,8 @@ export interface OwnerSettlement {
   netTransfer: number;
   deductedReceivableIds: string[];
   status: "Transferred";
+  buktiTransfer?: string;
+  catatanTransfer?: string;
 }
 
 export interface DepositAdjustment {
@@ -243,6 +248,7 @@ export interface OwnerSurvey {
   picSurvey: string;
   catatanStandardisasi: string;
   status: "Pending" | "Done" | "Cancelled";
+  photos?: (string | null)[];
 }
 
 export interface OwnerAdmission {
