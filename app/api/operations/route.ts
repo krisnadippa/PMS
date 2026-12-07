@@ -57,6 +57,55 @@ export async function POST(req: Request) {
     return NextResponse.json({ item }, { status: 201 });
   }
 
+  if (body.kind === "maintenance-tahap2-photo") {
+    const { id, slotIndex, dataUrl } = body as {
+      id: string;
+      slotIndex: number;
+      dataUrl: string | null;
+    };
+    const idx = db.maintenanceTickets.findIndex((t) => t.id === id);
+    if (idx === -1) {
+      return NextResponse.json({ error: "Work Order tidak ditemukan." }, { status: 404 });
+    }
+    const current = db.maintenanceTickets[idx].tahap2Photos || [null, null, null, null];
+    const next = [...current];
+    next[slotIndex] = dataUrl;
+    db.maintenanceTickets[idx] = {
+      ...db.maintenanceTickets[idx],
+      tahap2Photos: next,
+    };
+    await writeDb(db);
+    return NextResponse.json({ ticket: db.maintenanceTickets[idx] });
+  }
+
+  if (body.kind === "maintenance-tahap1") {
+    const { id, photos } = body as { id: string; photos: string[] };
+    const idx = db.maintenanceTickets.findIndex((t) => t.id === id);
+    if (idx === -1) {
+      return NextResponse.json({ error: "Work Order tidak ditemukan." }, { status: 404 });
+    }
+    if (!photos || photos.length === 0) {
+      return NextResponse.json(
+        { error: "Upload minimal 1 foto hasil pengecekan Tahap 1." },
+        { status: 400 }
+      );
+    }
+    db.maintenanceTickets[idx] = {
+      ...db.maintenanceTickets[idx],
+      tahap1Done: true,
+      tahap1Photos: photos,
+      status: "In Progress",
+      statusKerja: "On Track",
+    };
+    const woNo = db.maintenanceTickets[idx].ticketNo;
+    const dtIdx = db.dailyTasks.findIndex((d) => d.deskripsi?.includes(woNo));
+    if (dtIdx !== -1) {
+      db.dailyTasks[dtIdx].status = "On Progress";
+    }
+    await writeDb(db);
+    return NextResponse.json({ ticket: db.maintenanceTickets[idx] });
+  }
+
   if (body.kind === "maintenance-create") {
     const {
       tanggal,
@@ -195,6 +244,19 @@ export async function POST(req: Request) {
     }
 
     db.maintenanceTickets.unshift(ticket);
+    db.dailyTasks.unshift({
+      id: `dt-${Date.now()}`,
+      tanggal: ticket.tanggal,
+      hari: new Date(`${ticket.tanggal}T00:00:00`).toLocaleDateString("id-ID", { weekday: "long" }),
+      jam: ticket.jamMulai || "09:00",
+      pic: ticket.picTeknisi || "Teknisi",
+      divisi: "Maintenance",
+      pekerjaan: ticket.kategori || "Maintenance",
+      unitProject: `${ticket.kodeProperty} ${ticket.nomorUnit}`,
+      deskripsi: `[${ticket.ticketNo}] ${ticket.deskripsi}`,
+      linkUpdate: "",
+      status: "Pending",
+    });
     await writeDb(db);
     return NextResponse.json({ ticket }, { status: 201 });
   }

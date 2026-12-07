@@ -54,6 +54,9 @@ export function MaintenanceLogisticView({
 
   // Page 12: Work Order Request form state
   const [kodeProperty, setKodeProperty] = useState(properties[0]?.code || "PRS");
+  const [detailTicket, setDetailTicket] = useState<MaintenanceTicket | null>(null);
+  const [tahap1Photos, setTahap1Photos] = useState<string[]>([]);
+  const [savingTahap1, setSavingTahap1] = useState(false);
   const [nomorUnit, setNomorUnit] = useState("");
   const [requestOleh, setRequestOleh] = useState<"FHL" | "TN" | "Owner">("FHL");
   const [keluhan, setKeluhan] = useState("");
@@ -533,13 +536,57 @@ export function MaintenanceLogisticView({
                     </button>
 
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleTicketDone(t)}
-                        className="px-6 py-1.5 rounded-xl bg-[#FFD66B] hover:bg-[#F5B014] border border-[#E0A100] text-xs font-bold text-gray-900 cursor-pointer"
-                      >
-                        {t.statusKerja === "Done" ? "Set On Track" : "Edit / Selesai"}
-                      </button>
+                      {!t.tahap1Done && (
+                        <button
+                          type="button"
+                          disabled={savingTahap1}
+                          onClick={async () => {
+                            const uploaded = (t.photos || []).filter((p): p is string => Boolean(p));
+                            if (uploaded.length === 0) {
+                              onNotify({
+                                type: "error",
+                                title: "Foto Wajib Diupload",
+                                message: "Upload minimal 1 foto hasil pengecekan (Tahap 1) terlebih dahulu sebelum lanjut ke Tahap 2.",
+                              });
+                              return;
+                            }
+                            setSavingTahap1(true);
+                            try {
+                              const res = await fetch("/api/operations", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  kind: "maintenance-tahap1",
+                                  id: t.id,
+                                  photos: uploaded,
+                                }),
+                              });
+                              if (res.ok) {
+                                await onRefresh();
+                                onNotify({
+                                  type: "success",
+                                  title: "Tahap 1 Selesai",
+                                  message: "Lanjut ke Tahap 2 (Pengerjaan).",
+                                });
+                              }
+                            } finally {
+                              setSavingTahap1(false);
+                            }
+                          }}
+                          className="px-5 py-1.5 rounded-xl bg-[#F5B014] hover:bg-[#E09F0D] border border-[#E0A100] text-xs font-extrabold text-gray-900 cursor-pointer disabled:opacity-60"
+                        >
+                          {savingTahap1 ? "Memproses..." : "Lanjut Tahap 2 (Pengerjaan)"}
+                        </button>
+                      )}
+                      {t.tahap1Done && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTicketDone(t)}
+                          className="px-6 py-1.5 rounded-xl bg-[#FFD66B] hover:bg-[#F5B014] border border-[#E0A100] text-xs font-bold text-gray-900 cursor-pointer"
+                        >
+                          {t.statusKerja === "Done" ? "Set On Track" : "Selesaikan Tahap 2 (Done)"}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleDownloadInvoice(t)}
@@ -549,6 +596,131 @@ export function MaintenanceLogisticView({
                       </button>
                     </div>
                   </div>
+
+                  {/* TAHAP 2: FORM PENGERJAAN MUNCUL DI BAWAH SETELAH TAHAP 1 SELESAI */}
+                  {t.tahap1Done && (
+                    <div className="mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="font-extrabold text-emerald-900">
+                          Tahap 2: Form Pengerjaan
+                        </h4>
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                          Status: {t.statusKerja === "Done" ? "Done" : "Dikerjakan"}
+                        </span>
+                      </div>
+
+                      <div className="overflow-x-auto bg-white rounded-xl border border-emerald-100">
+                        <table className="w-full text-left text-[11px]">
+                          <thead className="bg-gray-50 border-b border-gray-200 text-gray-600">
+                            <tr>
+                              <th className="p-2 font-bold">No</th>
+                              <th className="p-2 font-bold">Req. By</th>
+                              <th className="p-2 font-bold">Tanggal</th>
+                              <th className="p-2 font-bold">Jam</th>
+                              <th className="p-2 font-bold">Kode Kerja</th>
+                              <th className="p-2 font-bold">Pekerjaan</th>
+                              <th className="p-2 font-bold">Status Kerja</th>
+                              <th className="p-2 font-bold">Petugas</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <tr>
+                              <td className="p-2 font-bold">1</td>
+                              <td className="p-2">{t.pelapor}</td>
+                              <td className="p-2">{t.tanggal}</td>
+                              <td className="p-2">{t.jamMulai || "10:00"}</td>
+                              <td className="p-2">{t.kodeKerja || "Teknis"}</td>
+                              <td className="p-2 font-semibold">{t.deskripsi}</td>
+                              <td className="p-2 font-bold text-emerald-700">
+                                {t.statusKerja === "Done" ? "Done" : "Dikerjakan"}
+                              </td>
+                              <td className="p-2 font-semibold">{t.picTeknisi}</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        {[0, 1, 2, 3].map((pIdx) => {
+                          const photo = t.tahap2Photos?.[pIdx] || null;
+                          return photo ? (
+                            <div
+                              key={pIdx}
+                              className="relative h-20 rounded-xl overflow-hidden border border-emerald-200 bg-white"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={photo} alt={`Tahap 2 #${pIdx + 1}`} className="w-full h-full object-cover" />
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await fetch("/api/operations", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                      kind: "maintenance-tahap2-photo",
+                                      id: t.id,
+                                      slotIndex: pIdx,
+                                      dataUrl: null,
+                                    }),
+                                  });
+                                  await onRefresh();
+                                }}
+                                className="absolute top-1 right-1 bg-red-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded cursor-pointer"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ) : (
+                            <label
+                              key={pIdx}
+                              className="h-20 rounded-xl border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-white flex flex-col items-center justify-center cursor-pointer text-center"
+                            >
+                              <span className="text-[11px] font-bold text-emerald-700">Upload Foto</span>
+                              <span className="text-[10px] text-gray-400">Max 2 MB</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const file = e.target.files?.[0];
+                                  if (!file) return;
+                                  const reader = new FileReader();
+                                  reader.onload = async () => {
+                                    if (typeof reader.result === "string") {
+                                      await fetch("/api/operations", {
+                                        method: "POST",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                          kind: "maintenance-tahap2-photo",
+                                          id: t.id,
+                                          slotIndex: pIdx,
+                                          dataUrl: reader.result,
+                                        }),
+                                      });
+                                      await onRefresh();
+                                    }
+                                  };
+                                  reader.readAsDataURL(file);
+                                }}
+                              />
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      {t.statusKerja !== "Done" && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTicketDone(t)}
+                            className="px-5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                          >
+                            Selesaikan Pengerjaan (Done)
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -1033,6 +1205,182 @@ export function MaintenanceLogisticView({
         title="Dokumentasi Work Order"
         onClose={() => setLightboxSrc(null)}
       />
+      {detailTicket && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-gray-200 max-w-xl w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-xl text-xs">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-gray-900">
+                  Detail Work Order — {detailTicket.ticketNo}
+                </h3>
+                <p className="text-[11px] text-gray-500">
+                  {detailTicket.kodeProperty} {detailTicket.nomorUnit} • PIC: {detailTicket.picTeknisi}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailTicket(null)}
+                className="px-3 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 font-bold text-gray-700 cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+
+            <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 space-y-1">
+              <p className="font-bold text-gray-800">{detailTicket.deskripsi}</p>
+              <p className="text-[11px] text-gray-500">
+                Tanggal: {detailTicket.tanggal} • Total Biaya: {formatRp(detailTicket.totalBiaya)}
+              </p>
+            </div>
+
+            {/* TAHAP 1: PENGECEKAN */}
+            <div className="border border-amber-200 bg-amber-50/40 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-amber-900">
+                  Tahap 1: Pengecekan & Upload Foto
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    detailTicket.tahap1Done
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-200 text-amber-900"
+                  }`}
+                >
+                  {detailTicket.tahap1Done ? "Selesai" : "Menunggu Pengecekan"}
+                </span>
+              </div>
+
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={Boolean(detailTicket.tahap1Done)}
+                onChange={(e) => {
+                  const files = Array.from(e.target.files || []);
+                  files.forEach((file) => {
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === "string") {
+                        setTahap1Photos((prev) => [...prev, reader.result as string]);
+                      }
+                    };
+                    reader.readAsDataURL(file);
+                  });
+                }}
+                className="block w-full text-[11px] text-gray-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:bg-[#F5B014]/20 file:font-bold file:text-gray-900"
+              />
+
+              {tahap1Photos.length > 0 && (
+                <div className="grid grid-cols-3 gap-2">
+                  {tahap1Photos.map((src, i) => (
+                    <a
+                      key={i}
+                      href={src}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block rounded-lg overflow-hidden border border-gray-200 aspect-square bg-white"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={src} alt={`Pengecekan ${i + 1}`} className="w-full h-full object-cover" />
+                    </a>
+                  ))}
+                </div>
+              )}
+
+              {!detailTicket.tahap1Done && (
+                <button
+                  type="button"
+                  disabled={savingTahap1}
+                  onClick={async () => {
+                    if (tahap1Photos.length === 0) {
+                      onNotify({
+                        type: "error",
+                        title: "Foto Wajib Diupload",
+                        message: "Upload minimal 1 foto hasil pengecekan untuk menyelesaikan Tahap 1.",
+                      });
+                      return;
+                    }
+                    setSavingTahap1(true);
+                    try {
+                      const res = await fetch("/api/operations", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          kind: "maintenance-tahap1",
+                          id: detailTicket.id,
+                          photos: tahap1Photos,
+                        }),
+                      });
+                      if (res.ok) {
+                        await onRefresh();
+                        setDetailTicket({
+                          ...detailTicket,
+                          tahap1Done: true,
+                          tahap1Photos,
+                          status: "In Progress",
+                          statusKerja: "On Track",
+                        });
+                        onNotify({
+                          type: "success",
+                          title: "Tahap 1 Selesai",
+                          message: "Pengecekan selesai! Sekarang dapat lanjut ke Tahap 2 (Pengerjaan).",
+                        });
+                      }
+                    } finally {
+                      setSavingTahap1(false);
+                    }
+                  }}
+                  className="w-full py-2 rounded-xl bg-[#F5B014] hover:bg-[#E09F0D] font-extrabold text-gray-900 cursor-pointer disabled:opacity-60"
+                >
+                  {savingTahap1 ? "Menyimpan..." : "Selesaikan Tahap 1 & Lanjut Tahap 2"}
+                </button>
+              )}
+            </div>
+
+            {/* TAHAP 2: PENGERJAAN */}
+            <div
+              className={`border rounded-xl p-4 space-y-2 ${
+                detailTicket.tahap1Done
+                  ? "border-emerald-200 bg-emerald-50/40"
+                  : "border-gray-200 bg-gray-100 opacity-60"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-gray-900">Tahap 2: Pengerjaan</span>
+                <span className="text-[10px] font-bold text-gray-600">
+                  {detailTicket.tahap1Done ? detailTicket.statusKerja || detailTicket.status : "Terkunci (Selesaikan Tahap 1 dulu)"}
+                </span>
+              </div>
+              {detailTicket.tahap1Done && detailTicket.statusKerja !== "Done" && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await fetch("/api/operations", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        kind: "maintenance-status",
+                        id: detailTicket.id,
+                        status: "Done",
+                      }),
+                    });
+                    await onRefresh();
+                    setDetailTicket(null);
+                    onNotify({
+                      type: "success",
+                      title: "Work Order Selesai",
+                      message: `Work Order ${detailTicket.ticketNo} telah selesai dikerjakan.`,
+                    });
+                  }}
+                  className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold cursor-pointer"
+                >
+                  Selesaikan Pengerjaan (Done)
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

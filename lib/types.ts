@@ -132,6 +132,9 @@ export interface MaintenanceTicket {
   status: TicketStatus;
   postedToFinance: boolean;
   settledInTransferId?: string | null;
+  tahap1Done?: boolean;
+  tahap1Photos?: string[];
+  tahap2Photos?: (string | null)[];
   createdAt: string;
   // Extended fields matching Pages 12-13 (Work Order)
   jamMulai?: string;

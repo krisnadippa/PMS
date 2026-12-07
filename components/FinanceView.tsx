@@ -85,6 +85,8 @@ export function FinanceView({
   const [qtyOut, setQtyOut] = useState("1");
   const [hargaSatuanOut, setHargaSatuanOut] = useState("");
   const [editingInvId, setEditingInvId] = useState<string | undefined>(undefined);
+  const [savingInv, setSavingInv] = useState(false);
+  const [downloadingInvId, setDownloadingInvId] = useState<string | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState(units[2]?.id || units[0]?.id || "");
   const [periode, setPeriode] = useState("November 2026");
   const [pendapatanBruto, setPendapatanBruto] = useState("4.250.000");
@@ -779,7 +781,11 @@ export function FinanceView({
 
             <button
               type="button"
+              disabled={savingInv}
               onClick={async () => {
+                if (savingInv) return;
+                setSavingInv(true);
+                try {
                 const totalIn =
                   parseDotNumber(dep1) +
                   parseDotNumber(dep2) +
@@ -840,10 +846,13 @@ export function FinanceView({
                     message: "Data Cash In / Cash Out berhasil disimpan ke Invoice Tracking.",
                   });
                 }
+                } finally {
+                  setSavingInv(false);
+                }
               }}
-              className="w-full py-3 rounded-2xl bg-[#65C484] hover:bg-[#52B572] border border-[#4A9F65] text-xs font-extrabold text-gray-900 cursor-pointer shadow-sm"
+              className="w-full py-3 rounded-2xl bg-[#65C484] hover:bg-[#52B572] border border-[#4A9F65] text-xs font-extrabold text-gray-900 cursor-pointer shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Simpan Invoice ({invType})
+              {savingInv ? "Menyimpan Invoice..." : `Simpan Invoice (${invType})`}
             </button>
           </div>
         ) : (
@@ -1018,7 +1027,10 @@ export function FinanceView({
                           </button>
                           <button
                             type="button"
+                            disabled={downloadingInvId === inv.id}
                             onClick={async () => {
+                              setDownloadingInvId(inv.id);
+                              try {
                               let logoBytes: Uint8Array | null = null;
                               try {
                                 const res = await fetch("/logo-familien.jpg");
@@ -1067,10 +1079,13 @@ export function FinanceView({
                                 title: "Invoice Diunduh",
                                 message: `Invoice ${inv.nomorInvoice} berhasil diunduh.`,
                               });
+                              } finally {
+                                setDownloadingInvId(null);
+                              }
                             }}
-                            className="px-3 py-1 rounded-full bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#38BDF8] text-[11px] font-bold text-gray-900 cursor-pointer"
+                            className="px-3 py-1 rounded-full bg-[#E0F2FE] hover:bg-[#BAE6FD] border border-[#38BDF8] text-[11px] font-bold text-gray-900 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                           >
-                            PDF
+                            {downloadingInvId === inv.id ? "..." : "PDF"}
                           </button>
                         </div>
                       </td>
