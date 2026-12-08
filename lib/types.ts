@@ -14,7 +14,13 @@ export interface UnitMaster {
   unitNumber: string; // e.g. "1/C05/01", "2/B05/11", "3/B08/05"
   type: "Studio" | "1 BR" | "2 BR";
   status: UnitStatus;
+  kondisi?: "Furnished" | "Unfurnished" | "Semi Furnished";
+  luas?: string;
+  ipl?: number;
   ownerName?: string;
+  ownerContact?: string;
+  ownerEmail?: string;
+  ownerRekening?: string;
 }
 
 export interface PicMaster {
@@ -54,6 +60,7 @@ export interface TenantAdmission {
   id: string;
   nama: string;
   noWhatsapp: string;
+  email?: string;
   idType: "KTP" | "Passport";
   noId: string;
   alamat: string;
@@ -266,6 +273,10 @@ export interface OwnerAdmission {
   typeUnit: "Studio" | "1 BR" | "2 BR";
   managementFeePct: number;
   tanggalMulai: string;
+  ktpPhoto?: string | null;
+  pksFile?: string | null;
+  pksFileName?: string;
+  unitPhotos?: (string | null)[];
   createdAt: string;
 }
 

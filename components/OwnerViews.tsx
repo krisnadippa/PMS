@@ -7,6 +7,7 @@ import {
   PropertyMaster,
 } from "@/lib/types";
 import { SplitDateInput, SplitTimeInput } from "./SplitDateInput";
+import { compressAndUploadImage } from "@/lib/image-upload";
 import { ImageLightbox } from "./ImageLightbox";
 
 interface OwnerSurveyViewProps {
@@ -129,13 +130,14 @@ export function OwnerSurveyView({
     await onRefresh();
   };
 
-  const handlePhotoUpload = (slotIdx: number, file: File | undefined) => {
-    if (!file || file.size > 2 * 1024 * 1024) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPhotos((prev) => prev.map((p, i) => (i === slotIdx ? (reader.result as string) : p)));
-    };
-    reader.readAsDataURL(file);
+  const handlePhotoUpload = async (slotIdx: number, file: File | undefined) => {
+    if (!file || file.size > 10 * 1024 * 1024) return;
+    try {
+      const url = await compressAndUploadImage(file, "familienhaus/owner-survey");
+      setPhotos((prev) => prev.map((p, i) => (i === slotIdx ? url : p)));
+    } catch {
+      // ignore upload error
+    }
   };
 
   const inputCls =
@@ -439,11 +441,64 @@ export function OwnerAdmissionView({
   const [nomorUnit, setNomorUnit] = useState("");
   const [typeUnit, setTypeUnit] = useState<"Studio" | "1 BR" | "2 BR">("1 BR");
   const [managementFeePct, setManagementFeePct] = useState("10");
+  const [ktpPhoto, setKtpPhoto] = useState<string | null>(null);
+  const [pksFile, setPksFile] = useState<string | null>(null);
+  const [pksFileName, setPksFileName] = useState("");
+  const [unitPhotos, setUnitPhotos] = useState<(string | null)[]>([null, null, null]);
+  const [savingOwner, setSavingOwner] = useState(false);
   const [feedback, setFeedback] = useState("");
+
+  const handleDownloadPks = () => {
+    const win = window.open("", "_blank", "width=820,height=920");
+    if (!win) return;
+    win.document.open();
+    win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>PKS Owner - ${namaOwner || "Owner"}</title>
+      <style>
+        @page { size: A4; margin: 18mm; }
+        body { font-family: Arial, sans-serif; font-size: 10.5pt; color: #111; line-height: 1.5; }
+        .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 16px; }
+        .hdr img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; }
+        h2 { text-align: center; font-size: 13pt; margin: 12px 0; text-decoration: underline; }
+        table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+        td { padding: 5px 8px; border: 1px solid #ccc; }
+        .sigs { display: flex; justify-content: space-between; margin-top: 48px; text-align: center; }
+        @media print { .no-print { display: none; } }
+      </style></head><body>
+      <div class="no-print" style="background:#1e293b;color:#fff;padding:8px 14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <span>Preview Perjanjian Kerja Sama (PKS) Owner</span>
+        <button onclick="window.print()" style="background:#F5B014;border:none;padding:6px 14px;border-radius:6px;font-weight:bold;cursor:pointer;">Cetak / Simpan PDF</button>
+      </div>
+      <div class="hdr">
+        <div>
+          <div style="font-size:13pt;font-weight:bold;">FAMILIEN HAUS LIVING</div>
+          <div style="font-size:9pt;color:#555;">Property Management &amp; Living Services</div>
+        </div>
+        <img src="/logo-familien.jpg" alt="Logo" />
+      </div>
+      <h2>PERJANJIAN KERJA SAMA (PKS) PENGELOLAAN UNIT</h2>
+      <p>Pada hari ini, dibuat Perjanjian Kerja Sama pengelolaan unit antara <strong>Familien Haus Living</strong> dengan Pemilik Unit:</p>
+      <table>
+        <tr><td width="35%"><strong>Nama Pemilik Unit</strong></td><td>${namaOwner || "-"}</td></tr>
+        <tr><td><strong>No. KTP / Identitas</strong></td><td>${noKtp || "-"}</td></tr>
+        <tr><td><strong>No. WhatsApp</strong></td><td>${noWhatsapp || "-"}</td></tr>
+        <tr><td><strong>Properti / Unit</strong></td><td>${kodeProperty} - ${nomorUnit || "-"} (${typeUnit})</td></tr>
+        <tr><td><strong>Management Fee FHL</strong></td><td>${managementFeePct || 10}% dari Pendapatan Sewa Bruto</td></tr>
+        <tr><td><strong>Rekening Transfer</strong></td><td>${bankName} - ${noRekening || "-"}</td></tr>
+      </table>
+      <p>Pemilik Unit menyerahkan pengelolaan sewa dan perawatan unit tersebut kepada Familien Haus Living sesuai ketentuan pembagian hasil (DSP) dan potongan biaya operasional yang disepakati.</p>
+      <div class="sigs">
+        <div><p>Pihak Pertama (Pengelola)</p><br/><br/><br/><p><strong>Familien Haus Living</strong></p></div>
+        <div><p>Pihak Kedua (Pemilik Unit)</p><br/><br/><br/><p><strong>${namaOwner || "Pemilik Unit"}</strong></p></div>
+      </div>
+      </body></html>`);
+    win.document.close();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!namaOwner.trim() || !nomorUnit.trim()) return;
+    if (!namaOwner.trim() || !nomorUnit.trim() || savingOwner) return;
+    setSavingOwner(true);
+    try {
     const res = await fetch("/api/operations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -458,6 +513,10 @@ export function OwnerAdmissionView({
         nomorUnit,
         typeUnit,
         managementFeePct: Number(managementFeePct || 10),
+        ktpPhoto,
+        pksFile,
+        pksFileName,
+        unitPhotos,
       }),
     });
     if (res.ok) {
@@ -465,9 +524,16 @@ export function OwnerAdmissionView({
       setNamaOwner("");
       setNomorUnit("");
       setNoRekening("");
+      setKtpPhoto(null);
+      setPksFile(null);
+      setPksFileName("");
+      setUnitPhotos([null, null, null]);
       setFeedback(
-        "Owner & Unit berhasil didaftarkan! Data rekening & unit otomatis tersinkron ke Finance Settlement dan Master Unit."
+        "Owner & Unit berhasil didaftarkan! Data otomatis tersimpan ke Database Unit dan Finance Settlement."
       );
+    }
+    } finally {
+      setSavingOwner(false);
     }
   };
 
@@ -620,35 +686,187 @@ export function OwnerAdmissionView({
 
           <button
             type="submit"
-            className="w-full py-2.5 rounded-xl bg-[#65C484] hover:bg-[#52B572] border border-[#4A9F65] text-xs font-bold text-gray-900 cursor-pointer"
+            disabled={savingOwner}
+            className="w-full py-2.5 rounded-xl bg-[#65C484] hover:bg-[#52B572] border border-[#4A9F65] text-xs font-bold text-gray-900 cursor-pointer disabled:opacity-60"
           >
-            Simpan Admission Owner
+            {savingOwner ? "Menyimpan..." : "Simpan Admission Owner"}
           </button>
         </form>
 
-        <div className="lg:col-span-7 bg-white rounded-3xl border border-gray-200 p-5 space-y-3">
-          <h3 className="text-sm font-extrabold text-gray-900">
-            Daftar Owner & Unit Terdaftar
-          </h3>
+        {/* RIGHT COLUMN: 3-Step Document Flow (Matching Tenant Admission) */}
+        <div className="lg:col-span-7 bg-white rounded-3xl border border-gray-200 p-5 space-y-5">
+          {/* Step 1: Upload KTP Owner */}
           <div className="space-y-2.5">
-            {ownerAdmissions.map((o) => (
-              <div
-                key={o.id}
-                className="bg-[#F7F7F8] rounded-2xl p-3.5 border border-gray-200 flex items-center justify-between gap-3 text-xs"
-              >
-                <div>
-                  <p className="font-extrabold text-gray-900">{o.namaOwner}</p>
-                  <p className="text-[11px] text-gray-600">
-                    Unit: <strong>{o.kodeProperty} • {o.nomorUnit}</strong> ({o.typeUnit}) • Fee:{" "}
-                    {o.managementFeePct}%
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="font-bold text-gray-800">{o.bankName}</p>
-                  <p className="text-[11px] text-gray-500">{o.noRekening}</p>
-                </div>
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-md bg-[#E1EBF6] text-[#2F5B88] font-bold text-xs flex items-center justify-center">
+                1
+              </span>
+              <h3 className="text-sm font-extrabold text-gray-900">Upload KTP Owner</h3>
+            </div>
+            {ktpPhoto ? (
+              <div className="relative h-32 w-full sm:w-64 rounded-2xl overflow-hidden border border-gray-200 bg-gray-50">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={ktpPhoto} alt="KTP Owner" className="w-full h-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setKtpPhoto(null)}
+                  className="absolute top-2 right-2 px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold cursor-pointer"
+                >
+                  Hapus
+                </button>
               </div>
-            ))}
+            ) : (
+              <label className="w-full sm:w-64 h-28 rounded-2xl border-2 border-dashed border-gray-300 hover:border-[#F5B014] bg-[#F7F7F8] flex flex-col items-center justify-center cursor-pointer text-center">
+                <span className="text-xs font-bold text-gray-600">Upload Foto KTP Owner</span>
+                <span className="text-[10px] text-gray-400">Otomatis dikompresi ke Cloudinary</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const url = await compressAndUploadImage(file, "familienhaus/owner-ktp");
+                      setKtpPhoto(url);
+                    } catch {
+                      setFeedback("Gagal upload foto KTP.");
+                    }
+                  }}
+                />
+              </label>
+            )}
+          </div>
+
+          {/* Step 2: Download Document Kontrak (PKS) */}
+          <div className="pt-3 border-t border-gray-100 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-md bg-[#E1EBF6] text-[#2F5B88] font-bold text-xs flex items-center justify-center">
+                2
+              </span>
+              <h3 className="text-sm font-extrabold text-gray-900">
+                Download Document Kontrak (Perjanjian Kerja Sama / PKS)
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={handleDownloadPks}
+              className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-[#F2F2F2] hover:bg-gray-200 border border-gray-300 text-xs font-extrabold text-gray-900 cursor-pointer flex items-center gap-2"
+            >
+              <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-extrabold">
+                PDF
+              </span>
+              Download / Cetak Kontrak PKS Owner
+            </button>
+          </div>
+
+          {/* Step 3: Upload PKS & Dokumentasi Awal / Kondisi Unit */}
+          <div className="pt-3 border-t border-gray-100 space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-md bg-[#E1EBF6] text-[#2F5B88] font-bold text-xs flex items-center justify-center">
+                3
+              </span>
+              <h3 className="text-sm font-extrabold text-gray-900">
+                Upload PKS &amp; Dokumentasi Awal / Kondisi Unit
+              </h3>
+            </div>
+
+            <div className="bg-[#F7F7F8] rounded-2xl p-3.5 border border-gray-200 space-y-2">
+              <p className="text-xs font-bold text-gray-800">Upload PKS Signed (PDF / Foto)</p>
+              <label className="w-full h-20 rounded-xl border-2 border-dashed border-gray-300 hover:border-[#F5B014] bg-white flex flex-col items-center justify-center cursor-pointer px-3">
+                <span className="text-xs font-bold text-gray-700 truncate max-w-full">
+                  {pksFileName ? `✓ ${pksFileName}` : "Upload File PKS"}
+                </span>
+                <span className="text-[10px] text-gray-400">Max 10 MB</span>
+                <input
+                  type="file"
+                  accept="application/pdf,image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.type.startsWith("image/")) {
+                      const url = await compressAndUploadImage(file, "familienhaus/owner-pks");
+                      setPksFile(url);
+                      setPksFileName(file.name);
+                    } else {
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        setPksFile(String(reader.result));
+                        setPksFileName(file.name);
+                      };
+                      reader.readAsDataURL(file);
+                    }
+                  }}
+                />
+              </label>
+              {pksFile && (
+                <div className="flex gap-2">
+                  <a
+                    href={pksFile}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3 py-1 rounded-lg bg-white border border-gray-300 text-[11px] font-bold text-gray-800"
+                  >
+                    View PKS
+                  </a>
+                  <a
+                    href={pksFile}
+                    download={pksFileName || "PKS-Owner"}
+                    className="px-3 py-1 rounded-lg bg-[#65C484] text-[11px] font-bold text-gray-900"
+                  >
+                    Download PKS
+                  </a>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-gray-800">
+                Dokumentasi Awal / Kondisi Unit (3 Foto)
+              </p>
+              <div className="grid grid-cols-3 gap-2.5">
+                {unitPhotos.map((src, idx) =>
+                  src ? (
+                    <div
+                      key={idx}
+                      className="relative h-24 rounded-xl overflow-hidden border border-gray-200 bg-gray-50"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={src} alt={`Unit ${idx + 1}`} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setUnitPhotos((prev) => prev.map((p, i) => (i === idx ? null : p)))
+                        }
+                        className="absolute top-1 right-1 bg-red-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ) : (
+                    <label
+                      key={idx}
+                      className="h-24 rounded-xl border-2 border-dashed border-gray-300 hover:border-[#F5B014] bg-[#F7F7F8] flex flex-col items-center justify-center cursor-pointer text-center"
+                    >
+                      <span className="text-[11px] font-bold text-gray-600">Upload Foto</span>
+                      <span className="text-[10px] text-gray-400">Unit #{idx + 1}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const url = await compressAndUploadImage(file, "familienhaus/owner-unit");
+                          setUnitPhotos((prev) => prev.map((p, i) => (i === idx ? url : p)));
+                        }}
+                      />
+                    </label>
+                  )
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </div>

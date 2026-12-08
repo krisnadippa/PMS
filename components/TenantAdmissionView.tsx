@@ -9,6 +9,7 @@ import {
 } from "@/lib/official-documents";
 import { PopupState } from "./PopupFeedback";
 import { formatDotNumber } from "@/lib/currency";
+import { compressAndUploadImage } from "@/lib/image-upload";
 
 interface TenantAdmissionViewProps {
   admissions: TenantAdmission[];
@@ -35,6 +36,8 @@ export function TenantAdmissionView({
 
   const [nama, setNama] = useState(initial?.nama || "");
   const [noWhatsapp, setNoWhatsapp] = useState(initial?.noWhatsapp || "");
+  const [email, setEmail] = useState(initial?.email || "");
+  const [tanpaTermin2, setTanpaTermin2] = useState(false);
   const [idType, setIdType] = useState<"KTP" | "Passport">(initial?.idType || "KTP");
   const [noId, setNoId] = useState(initial?.noId || "");
   const [alamat, setAlamat] = useState(initial?.alamat || "");
@@ -76,6 +79,8 @@ export function TenantAdmissionView({
     setActiveId(rec.id);
     setNama(rec.nama);
     setNoWhatsapp(rec.noWhatsapp);
+    setEmail(rec.email || "");
+    setTanpaTermin2(!rec.depositSewaTermin2);
     setIdType(rec.idType);
     setNoId(rec.noId);
     setAlamat(rec.alamat);
@@ -107,6 +112,8 @@ export function TenantAdmissionView({
     setIsEditing(true);
     setNama("");
     setNoWhatsapp("");
+    setEmail("");
+    setTanpaTermin2(false);
     setIdType("KTP");
     setNoId("");
     setAlamat("");
@@ -133,8 +140,21 @@ export function TenantAdmissionView({
     setSignedContractName(null);
   };
 
-  const readFileMax2Mb = (file: File | undefined, cb: (dataUrl: string, name: string) => void) => {
+  const readFileMax2Mb = async (file: File | undefined, cb: (dataUrl: string, name: string) => void) => {
     if (!file) return;
+    if (file.type.startsWith("image/")) {
+      if (file.size > 10 * 1024 * 1024) {
+        onNotify({ type: "error", title: "File Terlalu Besar", message: "Ukuran gambar maksimal 10 MB." });
+        return;
+      }
+      try {
+        const url = await compressAndUploadImage(file, "familienhaus/tenant-admission");
+        cb(url, file.name);
+      } catch {
+        onNotify({ type: "error", title: "Gagal Upload", message: "Gagal mengunggah foto ke Cloudinary." });
+      }
+      return;
+    }
     if (file.size > 2 * 1024 * 1024) {
       onNotify({ type: "error", title: "File Terlalu Besar", message: "Ukuran file maksimal 2 MB." });
       return;
@@ -155,6 +175,7 @@ export function TenantAdmissionView({
           id: activeId || undefined,
           nama,
           noWhatsapp,
+          email,
           idType,
           noId,
           alamat,
@@ -360,6 +381,17 @@ export function TenantAdmissionView({
               disabled={!isEditing}
               value={nama}
               onChange={(e) => setNama(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className={labelCls}>Email Tenant</label>
+            <input
+              type="email"
+              placeholder="tenant@email.com"
+              disabled={!isEditing}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               className={inputCls}
             />
           </div>
@@ -631,10 +663,30 @@ export function TenantAdmissionView({
             </div>
           </div>
 
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
+              <input
+                type="checkbox"
+                disabled={!isEditing}
+                checked={tanpaTermin2}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setTanpaTermin2(checked);
+                  if (checked) {
+                    setDepositSewaTermin2("");
+                    setTanggalDepositTermin2("");
+                  }
+                }}
+              />
+              Pembayaran Deposit Tanpa Termin ke-2 (Lunas di Awal)
+            </label>
+          </div>
+
+          {!tanpaTermin2 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>
-                Deposit Sewa Termin 2 <span className="text-red-500">*</span>
+                Deposit Sewa Termin 2
               </label>
               <div className="flex items-center gap-1.5">
                 <span className="text-xs font-bold text-gray-800">Rp</span>
@@ -650,7 +702,7 @@ export function TenantAdmissionView({
             </div>
             <div>
               <label className={labelCls}>
-                Tanggal Deposit Termin 2 <span className="text-red-500">*</span>
+                Tanggal Deposit Termin 2
               </label>
               <SplitDateInput
                 value={tanggalDepositTermin2}
@@ -659,6 +711,7 @@ export function TenantAdmissionView({
               />
             </div>
           </div>
+          )}
 
           <div className="pt-3 flex items-center gap-4">
             <button
@@ -833,87 +886,61 @@ export function TenantAdmissionView({
 
           {/* Step 3 & Step 4 */}
           <div className="pt-2 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-12 gap-4">
-            {/* Step 3 */}
-            <div className="sm:col-span-4">
+            {/* Step 3: Upload Document (with built-in View & Download) */}
+            <div className="sm:col-span-12">
               <div className="flex items-center justify-center gap-2 mb-2.5">
                 <span className="w-6 h-6 rounded-md bg-[#E1EBF6] text-[#2F5B88] font-bold text-xs flex items-center justify-center">
                   3
                 </span>
-                <h3 className="text-xs font-extrabold text-gray-900">Upload Document</h3>
+                <h3 className="text-xs font-extrabold text-gray-900">
+                  Upload Document & Kondisi Unit & Serah Terima Kunci / Akses
+                </h3>
               </div>
 
-              <div className="bg-[#F2F2F2] rounded-2xl p-3 border border-gray-200 flex flex-col items-center text-center">
-                <span className="text-[11px] font-semibold text-gray-600">Upload</span>
-                <span className="text-[11px] font-bold text-gray-900 mb-2">
-                  Contract Signed & Duty Stamped
-                </span>
-                <label className="w-full h-24 rounded-xl border-2 border-dashed border-gray-300 hover:border-[#F5B014] bg-gray-100 flex flex-col items-center justify-center cursor-pointer px-2">
-                  <span className="text-[11px] font-bold text-gray-600 truncate max-w-full">
-                    {signedContractName ? "✓ Terupload" : "Upload"}
+              <div className="bg-[#F2F2F2] rounded-2xl p-4 border border-gray-200 flex flex-col items-center text-center space-y-3">
+                <div className="w-full">
+                  <span className="text-[11px] font-bold text-gray-900 block mb-2">
+                    Contract Signed & Duty Stamped
                   </span>
-                  <span className="text-[10px] text-gray-400 truncate max-w-full">
-                    {signedContractName || "Max 2 MB"}
-                  </span>
-                  <input
-                    type="file"
-                    accept="application/pdf,image/*"
-                    className="hidden"
-                    onChange={(e) =>
-                      readFileMax2Mb(e.target.files?.[0], (url, fName) => {
-                        setSignedContractFile(url);
-                        setSignedContractName(fName);
-                      })
-                    }
-                  />
-                </label>
-              </div>
-            </div>
-
-            {/* Step 4 */}
-            <div className="sm:col-span-8">
-              <div className="flex items-center justify-center gap-2 mb-2.5">
-                <span className="w-6 h-6 rounded-md bg-[#E1EBF6] text-[#2F5B88] font-bold text-xs flex items-center justify-center">
-                  4
-                </span>
-                <h3 className="text-xs font-extrabold text-gray-900">View & Download Document</h3>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setViewDocModal(true)}
-                  className="bg-[#F2F2F2] hover:bg-gray-200/80 rounded-2xl p-3 border border-gray-200 flex flex-col items-center text-center cursor-pointer transition"
-                >
-                  <span className="text-[11px] font-semibold text-gray-600">View</span>
-                  <span className="text-xs font-bold text-gray-900">Contract Agreement</span>
-                  <span className="text-[10px] italic text-gray-500 mb-2">
-                    Signed and Duty Stamped
-                  </span>
-                  <div className="w-12 h-14 rounded-lg bg-white border border-gray-300 flex items-center justify-center shadow-xs">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1F2937" strokeWidth="2">
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                      <circle cx="12" cy="14" r="2" />
-                    </svg>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadSignedContract}
-                  className="bg-[#F2F2F2] hover:bg-gray-200/80 rounded-2xl p-3 border border-gray-200 flex flex-col items-center text-center cursor-pointer transition"
-                >
-                  <span className="text-[11px] font-semibold text-gray-600">Download</span>
-                  <span className="text-xs font-bold text-gray-900">Contract Agreement</span>
-                  <span className="text-[10px] italic text-gray-500 mb-2">
-                    Signed and Duty Stamped
-                  </span>
-                  <div className="w-12 h-14 rounded-lg bg-white border border-gray-300 flex flex-col items-center justify-center shadow-xs">
-                    <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-extrabold">
-                      PDF
+                  <label className="w-full h-24 rounded-xl border-2 border-dashed border-gray-300 hover:border-[#F5B014] bg-gray-100 flex flex-col items-center justify-center cursor-pointer px-2">
+                    <span className="text-[11px] font-bold text-gray-600 truncate max-w-full">
+                      {signedContractName ? "✓ Terupload" : "Upload"}
                     </span>
-                    <span className="text-red-600 text-sm font-bold leading-none mt-1">↓</span>
+                    <span className="text-[10px] text-gray-400 truncate max-w-full">
+                      {signedContractName || "Max 2 MB"}
+                    </span>
+                    <input
+                      type="file"
+                      accept="application/pdf,image/*"
+                      className="hidden"
+                      onChange={(e) =>
+                        readFileMax2Mb(e.target.files?.[0], (url, fName) => {
+                          setSignedContractFile(url);
+                          setSignedContractName(fName);
+                        })
+                      }
+                    />
+                  </label>
+                </div>
+
+                {signedContractFile && (
+                  <div className="flex items-center gap-2 w-full">
+                    <button
+                      type="button"
+                      onClick={() => setViewDocModal(true)}
+                      className="flex-1 py-2 rounded-xl bg-white hover:bg-gray-100 border border-gray-300 text-xs font-bold text-gray-800 cursor-pointer"
+                    >
+                      View File
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadSignedContract}
+                      className="flex-1 py-2 rounded-xl bg-[#65C484] hover:bg-[#52B572] border border-[#4A9F65] text-xs font-bold text-gray-900 cursor-pointer"
+                    >
+                      Download File
+                    </button>
                   </div>
-                </button>
+                )}
               </div>
             </div>
           </div>

@@ -14,6 +14,7 @@ import { PopupState } from "./PopupFeedback";
 import { formatDotNumber, parseDotNumber } from "@/lib/currency";
 import { SplitDateInput } from "./SplitDateInput";
 import { generateFinanceInvoicePdfBlob, triggerBlobDownload } from "@/lib/pdf-generator";
+import { compressAndUploadImage } from "@/lib/image-upload";
 
 interface FinanceViewProps {
   receivables: FinanceReceivable[];
@@ -115,15 +116,18 @@ export function FinanceView({
     setEditStlBukti(s.buktiTransfer || "");
   };
 
-  const handleBuktiFileChange = (file: File | null) => {
+  const handleBuktiFileChange = async (file: File | null) => {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setEditStlBukti(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const url = await compressAndUploadImage(file, "familienhaus/bukti-transfer");
+      setEditStlBukti(url);
+    } catch {
+      onNotify({
+        type: "error",
+        title: "Gagal Upload Foto",
+        message: "Gagal mengunggah bukti transfer. Silakan coba lagi.",
+      });
+    }
   };
 
   const handleSaveSettlementEdit = async () => {
@@ -206,7 +210,7 @@ export function FinanceView({
 
   const brutoNum = effectiveBruto;
   const mgmtFeeNum = Math.round((brutoNum * effectiveFeePct) / 100);
-  const iplDeduction = 420375;
+  const iplDeduction = selectedUnit?.ipl ?? 420375;
   const totalMaintenanceDeduction = uncollectedOwnerCharges
     .filter((r) => r.sumber === "Maintenance & Logistic")
     .reduce((s, r) => s + r.nominal, 0);
@@ -234,7 +238,7 @@ export function FinanceView({
         const feeRatio = (own?.managementFeePct ?? 20) / 100;
         const rev = Math.round(jtps * feeRatio);
         const dealOwner = jtps - rev;
-        const ipl = 420375;
+        const ipl = u.ipl ?? 420375;
         const weOwner = 0;
         const perbaikan = receivables
           .filter(
@@ -299,7 +303,7 @@ export function FinanceView({
           nomorUnit: selectedUnit.unitNumber,
           bankInfo: ownerInfo
             ? `${ownerInfo.bankName} - ${ownerInfo.noRekening}`
-            : propInfo?.noRekening || "Belum ada rekening",
+            : selectedUnit.ownerRekening || propInfo?.noRekening || "Belum ada rekening",
           pendapatanBruto: brutoNum,
           managementFee: mgmtFeeNum,
           receivableIds: uncollectedOwnerCharges.map((r) => r.id),
@@ -1425,7 +1429,7 @@ export function FinanceView({
                 <strong>
                   {ownerInfo
                     ? `${ownerInfo.bankName} - ${ownerInfo.noRekening}`
-                    : propInfo?.noRekening || "Belum diatur di Master Property"}
+                    : selectedUnit?.ownerRekening || propInfo?.noRekening || "Belum diatur di Database Unit"}
                 </strong>
               </p>
               {tenantAdmissionForUnit && (

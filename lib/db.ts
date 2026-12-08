@@ -1,16 +1,28 @@
 import fs from "fs";
 import path from "path";
-import { neon } from "@neondatabase/serverless";
+import { Pool } from "pg";
 import { LocalDatabase } from "./types";
 
 const DB_PATH = path.join(process.cwd(), "data", "db.json");
 
-function getSql() {
+const globalForDb = globalThis as unknown as {
+  __familienDbCache?: LocalDatabase;
+  __familienDbInitPromise?: Promise<LocalDatabase>;
+  __familienPgPool?: Pool;
+};
+
+function getPool(): Pool {
   const url = process.env.DATABASE_URL;
   if (!url) {
     throw new Error("DATABASE_URL belum diatur di .env.local");
   }
-  return neon(url);
+  if (!globalForDb.__familienPgPool) {
+    globalForDb.__familienPgPool = new Pool({
+      connectionString: url,
+      ssl: { rejectUnauthorized: false },
+    });
+  }
+  return globalForDb.__familienPgPool;
 }
 
 const INITIAL_DB: LocalDatabase = {
@@ -97,22 +109,17 @@ const INITIAL_DB: LocalDatabase = {
   dailyTasks: [],
 };
 
-const globalForDb = globalThis as unknown as {
-  __familienDbCache?: LocalDatabase;
-  __familienDbInitPromise?: Promise<LocalDatabase>;
-};
-
 async function initAndLoadFromNeon(): Promise<LocalDatabase> {
-  const sql = getSql();
-  await sql`
+  const pool = getPool();
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS app_state (
       id TEXT PRIMARY KEY,
       data JSONB NOT NULL,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `;
+  `);
 
-  const rows = await sql`SELECT data FROM app_state WHERE id = 'main' LIMIT 1`;
+  const { rows } = await pool.query(`SELECT data FROM app_state WHERE id = 'main' LIMIT 1`);
   let parsed: Partial<LocalDatabase>;
 
   if (rows.length === 0) {
@@ -126,11 +133,10 @@ async function initAndLoadFromNeon(): Promise<LocalDatabase> {
         seed = INITIAL_DB;
       }
     }
-    await sql`
-      INSERT INTO app_state (id, data)
-      VALUES ('main', ${JSON.stringify(seed)}::jsonb)
-      ON CONFLICT (id) DO NOTHING
-    `;
+    await pool.query(
+      `INSERT INTO app_state (id, data) VALUES ('main', $1::jsonb) ON CONFLICT (id) DO NOTHING`,
+      [JSON.stringify(seed)]
+    );
     parsed = seed;
   } else {
     parsed = (rows[0]?.data || {}) as Partial<LocalDatabase>;
@@ -172,10 +178,9 @@ export async function readDb(): Promise<LocalDatabase> {
 
 export async function writeDb(data: LocalDatabase): Promise<void> {
   globalForDb.__familienDbCache = data;
-  const sql = getSql();
-  await sql`
-    INSERT INTO app_state (id, data, updated_at)
-    VALUES ('main', ${JSON.stringify(data)}::jsonb, NOW())
-    ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()
-  `;
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO app_state (id, data, updated_at) VALUES ('main', $1::jsonb, NOW()) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
+    [JSON.stringify(data)]
+  );
 }

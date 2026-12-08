@@ -17,6 +17,7 @@ import { formatDotNumber, parseDotNumber } from "@/lib/currency";
 import { SplitDateInput, SplitTimeInput } from "./SplitDateInput";
 import { ImageLightbox } from "./ImageLightbox";
 import { generateWorkOrderInvoicePdfBlob, triggerBlobDownload } from "@/lib/pdf-generator";
+import { compressAndUploadImage } from "@/lib/image-upload";
 import { VendorSupplySection } from "./VendorSupplySection";
 import { DailyTaskBoardSection } from "./DailyTaskBoardSection";
 
@@ -207,10 +208,10 @@ export function MaintenanceLogisticView({
       onNotify({ type: "error", title: "File Terlalu Besar", message: "Ukuran file maksimal 2 MB." });
       return;
     }
-    const reader = new FileReader();
-    reader.onload = async () => {
+    try {
+      const url = await compressAndUploadImage(file, "familienhaus/work-order");
       const nextPhotos = [...(ticket.photos || [null, null, null, null])];
-      nextPhotos[slotIdx] = reader.result as string;
+      nextPhotos[slotIdx] = url;
       await fetch("/api/operations", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -221,8 +222,9 @@ export function MaintenanceLogisticView({
         }),
       });
       await onRefresh();
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      onNotify({ type: "error", title: "Gagal Upload", message: "Gagal mengunggah foto ke Cloudinary." });
+    }
   };
 
   const handleCancelTicket = async (id: string) => {
@@ -681,26 +683,29 @@ export function MaintenanceLogisticView({
                                 type="file"
                                 accept="image/*"
                                 className="hidden"
-                                onChange={(e) => {
+                                onChange={async (e) => {
                                   const file = e.target.files?.[0];
                                   if (!file) return;
-                                  const reader = new FileReader();
-                                  reader.onload = async () => {
-                                    if (typeof reader.result === "string") {
-                                      await fetch("/api/operations", {
-                                        method: "POST",
-                                        headers: { "Content-Type": "application/json" },
-                                        body: JSON.stringify({
-                                          kind: "maintenance-tahap2-photo",
-                                          id: t.id,
-                                          slotIndex: pIdx,
-                                          dataUrl: reader.result,
-                                        }),
-                                      });
-                                      await onRefresh();
-                                    }
-                                  };
-                                  reader.readAsDataURL(file);
+                                  try {
+                                    const url = await compressAndUploadImage(file, "familienhaus/work-order");
+                                    await fetch("/api/operations", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        kind: "maintenance-tahap2-photo",
+                                        id: t.id,
+                                        slotIndex: pIdx,
+                                        dataUrl: url,
+                                      }),
+                                    });
+                                    await onRefresh();
+                                  } catch {
+                                    onNotify({
+                                      type: "error",
+                                      title: "Gagal Upload Foto",
+                                      message: "Gagal mengunggah foto pengerjaan.",
+                                    });
+                                  }
                                 }}
                               />
                             </label>

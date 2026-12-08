@@ -66,12 +66,30 @@ export async function POST(req: Request) {
     return NextResponse.json({ property: newProp }, { status: 201 });
   }
 
-  const { propertyCode, unitNumber, type, status, ownerName } = body as {
+  const {
+    propertyCode,
+    unitNumber,
+    type,
+    status,
+    kondisi,
+    luas,
+    ipl,
+    ownerName,
+    ownerContact,
+    ownerEmail,
+    ownerRekening,
+  } = body as {
     propertyCode: string;
     unitNumber: string;
     type: "Studio" | "1 BR" | "2 BR";
     status?: UnitStatus;
+    kondisi?: "Furnished" | "Unfurnished" | "Semi Furnished";
+    luas?: string;
+    ipl?: number;
     ownerName?: string;
+    ownerContact?: string;
+    ownerEmail?: string;
+    ownerRekening?: string;
   };
 
   if (!propertyCode || !unitNumber?.trim()) {
@@ -102,7 +120,13 @@ export async function POST(req: Request) {
     unitNumber: unitNumber.trim(),
     type: type || "1 BR",
     status: status || "Available",
+    kondisi: kondisi || "Furnished",
+    luas: luas?.trim() || "",
+    ipl: Number(ipl || 0),
     ownerName: ownerName?.trim() || propOwner,
+    ownerContact: ownerContact?.trim() || "",
+    ownerEmail: ownerEmail?.trim() || "",
+    ownerRekening: ownerRekening?.trim() || "",
   };
   db.units.push(newUnit);
   await writeDb(db);
@@ -153,13 +177,32 @@ export async function PATCH(req: Request) {
     return NextResponse.json({ property: db.properties[idx] });
   }
 
-  const { id, propertyCode, unitNumber, type, status, ownerName } = body as {
+  const {
+    id,
+    propertyCode,
+    unitNumber,
+    type,
+    status,
+    kondisi,
+    luas,
+    ipl,
+    ownerName,
+    ownerContact,
+    ownerEmail,
+    ownerRekening,
+  } = body as {
     id: string;
     propertyCode?: string;
     unitNumber?: string;
     type?: "Studio" | "1 BR" | "2 BR";
     status?: UnitStatus;
+    kondisi?: "Furnished" | "Unfurnished" | "Semi Furnished";
+    luas?: string;
+    ipl?: number;
     ownerName?: string;
+    ownerContact?: string;
+    ownerEmail?: string;
+    ownerRekening?: string;
   };
   const db = await readDb();
   const idx = db.units.findIndex((u) => u.id === id);
@@ -172,7 +215,13 @@ export async function PATCH(req: Request) {
     ...(unitNumber?.trim() ? { unitNumber: unitNumber.trim() } : {}),
     ...(type ? { type } : {}),
     ...(status ? { status } : {}),
+    ...(kondisi ? { kondisi } : {}),
+    ...(luas !== undefined ? { luas: luas.trim() } : {}),
+    ...(ipl !== undefined ? { ipl: Number(ipl || 0) } : {}),
     ...(ownerName !== undefined ? { ownerName: ownerName.trim() } : {}),
+    ...(ownerContact !== undefined ? { ownerContact: ownerContact.trim() } : {}),
+    ...(ownerEmail !== undefined ? { ownerEmail: ownerEmail.trim() } : {}),
+    ...(ownerRekening !== undefined ? { ownerRekening: ownerRekening.trim() } : {}),
   };
   await writeDb(db);
   return NextResponse.json({ unit: db.units[idx] });

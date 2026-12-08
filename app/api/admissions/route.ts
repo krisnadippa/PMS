@@ -113,6 +113,7 @@ export async function POST(req: Request) {
     noWhatsapp: body.noWhatsapp.trim(),
     idType: body.idType || "KTP",
     noId: body.noId.trim(),
+    email: body.email || "",
     alamat: body.alamat.trim(),
     tanggalShowUnit: body.tanggalShowUnit || "",
     tanggalCheckIn: body.tanggalCheckIn,

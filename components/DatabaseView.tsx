@@ -161,7 +161,13 @@ export function DatabaseView({
   const [newProp, setNewProp] = useState(properties[0]?.code || "PRS");
   const [newUnitNo, setNewUnitNo] = useState("");
   const [newUnitType, setNewUnitType] = useState<"Studio" | "1 BR" | "2 BR">("Studio");
+  const [newKondisi, setNewKondisi] = useState<"Furnished" | "Unfurnished" | "Semi Furnished">("Furnished");
+  const [newLuas, setNewLuas] = useState("");
+  const [newIpl, setNewIpl] = useState("");
   const [newOwner, setNewOwner] = useState("");
+  const [newOwnerContact, setNewOwnerContact] = useState("");
+  const [newOwnerEmail, setNewOwnerEmail] = useState("");
+  const [newOwnerRek, setNewOwnerRek] = useState("");
 
   // Edit Unit state
   const [editingUnit, setEditingUnit] = useState<UnitMaster | null>(null);
@@ -238,7 +244,13 @@ export function DatabaseView({
           unitNumber: newUnitNo,
           type: newUnitType,
           status: "Available",
+          kondisi: newKondisi,
+          luas: newLuas,
+          ipl: Number(String(newIpl).replace(/\D/g, "")) || 0,
           ownerName: newOwner,
+          ownerContact: newOwnerContact,
+          ownerEmail: newOwnerEmail,
+          ownerRekening: newOwnerRek,
         }),
       });
       const json = await res.json();
@@ -251,7 +263,12 @@ export function DatabaseView({
         return;
       }
       setNewUnitNo("");
+      setNewLuas("");
+      setNewIpl("");
       setNewOwner("");
+      setNewOwnerContact("");
+      setNewOwnerEmail("");
+      setNewOwnerRek("");
       await onRefresh();
       notify({
         type: "success",
@@ -352,7 +369,7 @@ export function DatabaseView({
               tab === "units" ? "bg-[#F5B014] text-gray-900" : "bg-gray-100 text-gray-600"
             }`}
           >
-            Master Unit ({units.length})
+            Database Unit ({units.length})
           </button>
           <button
             type="button"
@@ -361,7 +378,7 @@ export function DatabaseView({
               tab === "properties" ? "bg-[#F5B014] text-gray-900" : "bg-gray-100 text-gray-600"
             }`}
           >
-            Master Property ({properties.length})
+            Database Properti ({properties.length})
           </button>
           <button
             type="button"
@@ -510,6 +527,80 @@ export function DatabaseView({
                 <option value="2 BR">2 BR</option>
               </select>
             </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Kondisi Properti</label>
+              <select
+                value={newKondisi}
+                onChange={(e) =>
+                  setNewKondisi(e.target.value as "Furnished" | "Unfurnished" | "Semi Furnished")
+                }
+                className="h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+              >
+                <option value="Furnished">Furnished</option>
+                <option value="Unfurnished">Unfurnished</option>
+                <option value="Semi Furnished">Semi Furnished</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Luas Properti</label>
+              <input
+                type="text"
+                value={newLuas}
+                onChange={(e) => setNewLuas(e.target.value)}
+                placeholder="Contoh: 32 m2"
+                className="h-9 w-28 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">IPL (Rp)</label>
+              <input
+                type="number"
+                value={newIpl}
+                onChange={(e) => setNewIpl(e.target.value)}
+                placeholder="Contoh: 450000"
+                className="h-9 w-32 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Nama Owner</label>
+              <input
+                type="text"
+                value={newOwner}
+                onChange={(e) => setNewOwner(e.target.value)}
+                placeholder="Nama lengkap owner"
+                className="h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Kontak Owner</label>
+              <input
+                type="text"
+                value={newOwnerContact}
+                onChange={(e) => setNewOwnerContact(e.target.value)}
+                placeholder="0812..."
+                className="h-9 w-32 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Email Owner</label>
+              <input
+                type="email"
+                value={newOwnerEmail}
+                onChange={(e) => setNewOwnerEmail(e.target.value)}
+                placeholder="owner@email.com"
+                className="h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Rekening Owner</label>
+              <input
+                type="text"
+                value={newOwnerRek}
+                onChange={(e) => setNewOwnerRek(e.target.value)}
+                placeholder="BCA 1234567890"
+                className="h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
             <button
               type="submit"
               className="h-9 px-4 rounded-xl bg-[#F5B014] hover:bg-[#E09F0D] text-xs font-bold text-gray-900 cursor-pointer"
@@ -525,7 +616,12 @@ export function DatabaseView({
                   <th className="p-3 font-bold">Property</th>
                   <th className="p-3 font-bold">No. Unit</th>
                   <th className="p-3 font-bold">Tipe</th>
+                  <th className="p-3 font-bold">Kondisi</th>
+                  <th className="p-3 font-bold">Luas</th>
+                  <th className="p-3 font-bold">IPL</th>
                   <th className="p-3 font-bold">Owner</th>
+                  <th className="p-3 font-bold">Kontak & Email</th>
+                  <th className="p-3 font-bold">Rekening</th>
                   <th className="p-3 font-bold">Status</th>
                   <th className="p-3 font-bold">Aksi</th>
                 </tr>
@@ -536,7 +632,17 @@ export function DatabaseView({
                     <td className="p-3 font-bold">{u.propertyCode}</td>
                     <td className="p-3 font-bold text-gray-900">{u.unitNumber}</td>
                     <td className="p-3">{u.type}</td>
-                    <td className="p-3 text-gray-600">{u.ownerName || "-"}</td>
+                    <td className="p-3 text-gray-700">{u.kondisi || "-"}</td>
+                    <td className="p-3 text-gray-700">{u.luas || "-"}</td>
+                    <td className="p-3 font-semibold text-gray-800">
+                      {u.ipl ? `Rp ${u.ipl.toLocaleString("id-ID")}` : "-"}
+                    </td>
+                    <td className="p-3 font-semibold text-gray-800">{u.ownerName || "-"}</td>
+                    <td className="p-3 text-gray-600 text-[11px]">
+                      <div>{u.ownerContact || "-"}</div>
+                      <div className="text-gray-400">{u.ownerEmail || ""}</div>
+                    </td>
+                    <td className="p-3 font-semibold text-gray-700">{u.ownerRekening || "-"}</td>
                     <td className="p-3">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -659,19 +765,7 @@ export function DatabaseView({
                 className="h-9 w-full px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
               />
             </div>
-            <div className="min-w-[160px]">
-              <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                Nama Owner
-              </label>
-              <input
-                type="text"
-                placeholder="Contoh: Bpk. Hendra"
-                value={newPropOwner}
-                onChange={(e) => setNewPropOwner(e.target.value)}
-                className="h-9 w-full px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
-              />
-            </div>
-            <div className="min-w-[180px]">
+            <div className="min-w-[180px] flex-1">
               <label className="block text-[11px] font-bold text-gray-600 mb-1">
                 Alamat
               </label>
@@ -680,18 +774,6 @@ export function DatabaseView({
                 placeholder="Alamat properti..."
                 value={newPropAlamat}
                 onChange={(e) => setNewPropAlamat(e.target.value)}
-                className="h-9 w-full px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
-              />
-            </div>
-            <div className="min-w-[180px]">
-              <label className="block text-[11px] font-bold text-gray-600 mb-1">
-                No. Rekening Owner
-              </label>
-              <input
-                type="text"
-                placeholder="Contoh: BCA 1234567890"
-                value={newPropRek}
-                onChange={(e) => setNewPropRek(e.target.value)}
                 className="h-9 w-full px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
               />
             </div>
@@ -710,9 +792,7 @@ export function DatabaseView({
                 <tr>
                   <th className="p-3 font-bold">Kode</th>
                   <th className="p-3 font-bold">Nama Property</th>
-                  <th className="p-3 font-bold">Owner</th>
                   <th className="p-3 font-bold">Alamat</th>
-                  <th className="p-3 font-bold">No. Rekening</th>
                   <th className="p-3 font-bold">Unit</th>
                   <th className="p-3 font-bold text-center">Aksi</th>
                 </tr>
@@ -735,18 +815,6 @@ export function DatabaseView({
                           p.name
                         )}
                       </td>
-                      <td className="p-3 text-gray-700">
-                        {editingProp?.code === p.code ? (
-                          <input
-                            type="text"
-                            value={editPropOwner}
-                            onChange={(e) => setEditPropOwner(e.target.value)}
-                            className="h-8 w-full px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-300 text-xs font-semibold"
-                          />
-                        ) : (
-                          p.ownerName || "-"
-                        )}
-                      </td>
                       <td className="p-3 text-gray-600">
                         {editingProp?.code === p.code ? (
                           <input
@@ -757,18 +825,6 @@ export function DatabaseView({
                           />
                         ) : (
                           p.alamat || "-"
-                        )}
-                      </td>
-                      <td className="p-3 font-semibold text-gray-800">
-                        {editingProp?.code === p.code ? (
-                          <input
-                            type="text"
-                            value={editPropRek}
-                            onChange={(e) => setEditPropRek(e.target.value)}
-                            className="h-8 w-full px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-300 text-xs font-semibold"
-                          />
-                        ) : (
-                          p.noRekening || "-"
                         )}
                       </td>
                       <td className="p-3 text-gray-600">{unitCount} Unit</td>
@@ -1139,7 +1195,7 @@ export function DatabaseView({
             className="bg-white rounded-3xl max-w-md w-full p-5 space-y-3 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-base font-extrabold text-gray-900">Edit Master Unit</h3>
+            <h3 className="text-base font-extrabold text-gray-900">Edit Database Unit</h3>
             <div className="grid grid-cols-2 gap-2.5 text-xs">
               <div>
                 <label className="block font-bold mb-1">Property</label>
@@ -1201,16 +1257,90 @@ export function DatabaseView({
                 </select>
               </div>
             </div>
-            <div className="text-xs">
-              <label className="block font-bold mb-1">Pemilik (Owner)</label>
-              <input
-                type="text"
-                value={editingUnit.ownerName || ""}
-                onChange={(e) =>
-                  setEditingUnit({ ...editingUnit, ownerName: e.target.value })
-                }
-                className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-bold"
-              />
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Kondisi Properti</label>
+                <select
+                  value={editingUnit.kondisi || "Furnished"}
+                  onChange={(e) =>
+                    setEditingUnit({
+                      ...editingUnit,
+                      kondisi: e.target.value as "Furnished" | "Unfurnished" | "Semi Furnished",
+                    })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-bold"
+                >
+                  <option value="Furnished">Furnished</option>
+                  <option value="Unfurnished">Unfurnished</option>
+                  <option value="Semi Furnished">Semi Furnished</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Luas Properti</label>
+                <input
+                  type="text"
+                  value={editingUnit.luas || ""}
+                  onChange={(e) => setEditingUnit({ ...editingUnit, luas: e.target.value })}
+                  placeholder="Contoh: 32 m2"
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">IPL (Rp)</label>
+                <input
+                  type="number"
+                  value={editingUnit.ipl ?? ""}
+                  onChange={(e) =>
+                    setEditingUnit({ ...editingUnit, ipl: Number(e.target.value || 0) })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Nama Owner</label>
+                <input
+                  type="text"
+                  value={editingUnit.ownerName || ""}
+                  onChange={(e) =>
+                    setEditingUnit({ ...editingUnit, ownerName: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Kontak Owner</label>
+                <input
+                  type="text"
+                  value={editingUnit.ownerContact || ""}
+                  onChange={(e) =>
+                    setEditingUnit({ ...editingUnit, ownerContact: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Email Owner</label>
+                <input
+                  type="email"
+                  value={editingUnit.ownerEmail || ""}
+                  onChange={(e) =>
+                    setEditingUnit({ ...editingUnit, ownerEmail: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block font-bold mb-1">Rekening Owner</label>
+                <input
+                  type="text"
+                  value={editingUnit.ownerRekening || ""}
+                  onChange={(e) =>
+                    setEditingUnit({ ...editingUnit, ownerRekening: e.target.value })
+                  }
+                  placeholder="Contoh: BCA 1234567890"
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
             </div>
             <div className="flex gap-2 pt-2">
               <button

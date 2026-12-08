@@ -8,6 +8,7 @@ import {
   UnitMaster,
 } from "@/lib/types";
 import { SplitDateInput, SplitTimeInput } from "./SplitDateInput";
+import { compressAndUploadImage } from "@/lib/image-upload";
 import { ImageLightbox } from "./ImageLightbox";
 import { PopupState } from "./PopupFeedback";
 import { formatDotNumber } from "@/lib/currency";
@@ -274,25 +275,25 @@ export function TenantShowUnitView({
     }
   };
 
-  const handlePhotoUpload = (cardIndex: number, slotIndex: number, file: File | undefined) => {
+  const handlePhotoUpload = async (cardIndex: number, slotIndex: number, file: File | undefined) => {
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      onNotify({ type: "error", title: "File Terlalu Besar", message: "Ukuran file maksimal 2 MB." });
+    if (file.size > 10 * 1024 * 1024) {
+      onNotify({ type: "error", title: "File Terlalu Besar", message: "Ukuran gambar maksimal 10 MB." });
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
+    try {
+      const url = await compressAndUploadImage(file, "familienhaus/show-unit");
       setDoneCards((prev) =>
         prev.map((card, cIdx) => {
           if (cIdx !== cardIndex) return card;
           const nextPhotos = [...card.photos];
-          nextPhotos[slotIndex] = dataUrl;
+          nextPhotos[slotIndex] = url;
           return { ...card, photos: nextPhotos };
         })
       );
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      onNotify({ type: "error", title: "Gagal Upload", message: "Gagal mengunggah foto ke Cloudinary." });
+    }
   };
 
   const inputCls =

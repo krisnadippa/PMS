@@ -333,16 +333,26 @@ export async function POST(req: Request) {
       typeUnit: body.typeUnit || "Studio",
       managementFeePct: Number(body.managementFeePct || 10),
       tanggalMulai: body.tanggalMulai || now.slice(0, 10),
+      ktpPhoto: body.ktpPhoto || null,
+      pksFile: body.pksFile || null,
+      pksFileName: body.pksFileName || "",
+      unitPhotos: body.unitPhotos || [null, null, null],
       createdAt: now,
     };
     db.ownerAdmissions.unshift(adm);
 
-    // Sync unit ke Master Units
+    // Sync unit ke Database Unit
     const existingUnitIdx = db.units.findIndex(
       (u) => u.propertyCode === adm.kodeProperty && u.unitNumber === adm.nomorUnit
     );
     if (existingUnitIdx !== -1) {
-      db.units[existingUnitIdx].ownerName = adm.namaOwner;
+      db.units[existingUnitIdx] = {
+        ...db.units[existingUnitIdx],
+        ownerName: adm.namaOwner,
+        ownerContact: adm.noWhatsapp,
+        ownerRekening: `${adm.bankName} ${adm.noRekening}`.trim(),
+        type: adm.typeUnit,
+      };
     } else {
       db.units.push({
         id: `u-${Date.now()}`,
@@ -351,6 +361,8 @@ export async function POST(req: Request) {
         type: adm.typeUnit,
         status: "Available",
         ownerName: adm.namaOwner,
+        ownerContact: adm.noWhatsapp,
+        ownerRekening: `${adm.bankName} ${adm.noRekening}`.trim(),
       });
     }
 
