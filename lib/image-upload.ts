@@ -48,3 +48,28 @@ export async function compressAndUploadImage(
   }
   return json.url as string;
 }
+
+export async function uploadAnyFile(
+  file: File,
+  folder = "familienhaus"
+): Promise<string> {
+  if (file.type.startsWith("image/")) {
+    return compressAndUploadImage(file, folder);
+  }
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Gagal membaca file."));
+    reader.onload = () => resolve(String(reader.result));
+    reader.readAsDataURL(file);
+  });
+  const res = await fetch("/api/upload", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dataUrl, folder }),
+  });
+  const json = await res.json();
+  if (!res.ok || !json.url) {
+    throw new Error(json.error || "Gagal upload file.");
+  }
+  return json.url as string;
+}

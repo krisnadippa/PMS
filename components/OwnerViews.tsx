@@ -7,7 +7,7 @@ import {
   PropertyMaster,
 } from "@/lib/types";
 import { SplitDateInput, SplitTimeInput } from "./SplitDateInput";
-import { compressAndUploadImage } from "@/lib/image-upload";
+import { compressAndUploadImage, uploadAnyFile } from "@/lib/image-upload";
 import { ImageLightbox } from "./ImageLightbox";
 
 interface OwnerSurveyViewProps {
@@ -785,17 +785,12 @@ export function OwnerAdmissionView({
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (!file) return;
-                    if (file.type.startsWith("image/")) {
-                      const url = await compressAndUploadImage(file, "familienhaus/owner-pks");
+                    try {
+                      const url = await uploadAnyFile(file, "familienhaus/owner-pks");
                       setPksFile(url);
                       setPksFileName(file.name);
-                    } else {
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        setPksFile(String(reader.result));
-                        setPksFileName(file.name);
-                      };
-                      reader.readAsDataURL(file);
+                    } catch {
+                      setFeedback("Gagal upload file PKS ke Cloudinary.");
                     }
                   }}
                 />

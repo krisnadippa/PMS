@@ -163,6 +163,21 @@ export function DatabaseView({
     ? newProp
     : properties[0]?.code || newProp;
   const [savingUnit, setSavingUnit] = useState(false);
+
+  // Quick-add Penghuni in Database Penghuni
+  const [newTenantNama, setNewTenantNama] = useState("");
+  const [newTenantWa, setNewTenantWa] = useState("");
+  const [newTenantEmail, setNewTenantEmail] = useState("");
+  const [newTenantKtp, setNewTenantKtp] = useState("");
+  const [newTenantProp, setNewTenantProp] = useState(properties[0]?.code || "");
+  const activeNewTenantProp = properties.some((p) => p.code === newTenantProp)
+    ? newTenantProp
+    : properties[0]?.code || newTenantProp;
+  const [newTenantUnit, setNewTenantUnit] = useState("");
+  const [newTenantSewa, setNewTenantSewa] = useState("");
+  const [newTenantStart, setNewTenantStart] = useState("");
+  const [newTenantEnd, setNewTenantEnd] = useState("");
+  const [savingTenant, setSavingTenant] = useState(false);
   const [newUnitNo, setNewUnitNo] = useState("");
   const [newUnitType, setNewUnitType] = useState<"Studio" | "1 BR" | "2 BR">("Studio");
   const [newKondisi, setNewKondisi] = useState<"Furnished" | "Unfurnished" | "Semi Furnished">("Furnished");
@@ -436,11 +451,193 @@ export function DatabaseView({
       </div>
 
       {tab === "admissions" && (
+        <div className="space-y-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (savingTenant) return;
+              if (!newTenantNama.trim() || !activeNewTenantProp || !newTenantUnit.trim()) {
+                notify({
+                  type: "warning",
+                  title: "Data Belum Lengkap",
+                  message: "Nama penghuni, properti, dan nomor unit wajib diisi.",
+                });
+                return;
+              }
+              setSavingTenant(true);
+              try {
+                const today = new Date().toISOString().slice(0, 10);
+                const res = await fetch("/api/admissions", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    nama: newTenantNama.trim(),
+                    noWhatsapp: newTenantWa.trim(),
+                    email: newTenantEmail.trim(),
+                    idType: "KTP",
+                    noId: newTenantKtp.trim() || "-",
+                    alamat: "-",
+                    kodeProperty: activeNewTenantProp,
+                    nomorProperty: newTenantUnit.trim(),
+                    tanggalCheckIn: newTenantStart || today,
+                    tanggalMulaiKontrak: newTenantStart || today,
+                    tanggalSelesaiKontrak: newTenantEnd || today,
+                    hargaSewa: newTenantSewa.trim() || "0",
+                    masaSewa: "1",
+                    periodePembayaran: "1",
+                  }),
+                });
+                const json = await res.json();
+                if (!res.ok) {
+                  notify({
+                    type: "error",
+                    title: "Gagal Menambah Penghuni",
+                    message: json.error || "Terjadi kesalahan saat menyimpan data penghuni.",
+                  });
+                  return;
+                }
+                setNewTenantNama("");
+                setNewTenantWa("");
+                setNewTenantEmail("");
+                setNewTenantKtp("");
+                setNewTenantUnit("");
+                setNewTenantSewa("");
+                setNewTenantStart("");
+                setNewTenantEnd("");
+                await onRefresh();
+                notify({
+                  type: "success",
+                  title: "Penghuni Ditambahkan",
+                  message: `Penghuni ${json.admission.nama} berhasil ditambahkan & invoice awal otomatis dibuat.`,
+                });
+              } catch {
+                notify({
+                  type: "error",
+                  title: "Koneksi Bermasalah",
+                  message: "Tidak dapat terhubung ke server.",
+                });
+              } finally {
+                setSavingTenant(false);
+              }
+            }}
+            className="bg-white rounded-2xl border border-gray-200 p-4 flex flex-wrap items-end gap-2.5"
+          >
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Nama Penghuni *</label>
+              <input
+                type="text"
+                value={newTenantNama}
+                onChange={(e) => setNewTenantNama(e.target.value)}
+                placeholder="Nama lengkap"
+                className="h-9 w-40 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">No. WA</label>
+              <input
+                type="text"
+                value={newTenantWa}
+                onChange={(e) => setNewTenantWa(e.target.value)}
+                placeholder="0812..."
+                className="h-9 w-32 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Email</label>
+              <input
+                type="email"
+                value={newTenantEmail}
+                onChange={(e) => setNewTenantEmail(e.target.value)}
+                placeholder="email@domain.com"
+                className="h-9 w-40 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">No. KTP</label>
+              <input
+                type="text"
+                value={newTenantKtp}
+                onChange={(e) => setNewTenantKtp(e.target.value)}
+                placeholder="3201..."
+                className="h-9 w-36 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Property *</label>
+              <select
+                value={activeNewTenantProp}
+                onChange={(e) => setNewTenantProp(e.target.value)}
+                className="h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+              >
+                {properties.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.code}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">No. Unit *</label>
+              <select
+                value={newTenantUnit}
+                onChange={(e) => setNewTenantUnit(e.target.value)}
+                className="h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+              >
+                <option value="">Pilih Unit</option>
+                {units
+                  .filter((u) => u.propertyCode === activeNewTenantProp)
+                  .map((u) => (
+                    <option key={u.id} value={u.unitNumber}>
+                      {u.unitNumber}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Harga Sewa (Rp)</label>
+              <input
+                type="text"
+                value={newTenantSewa}
+                onChange={(e) => setNewTenantSewa(e.target.value)}
+                placeholder="4.000.000"
+                className="h-9 w-32 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Mulai Kontrak</label>
+              <input
+                type="date"
+                value={newTenantStart}
+                onChange={(e) => setNewTenantStart(e.target.value)}
+                className="h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Selesai Kontrak</label>
+              <input
+                type="date"
+                value={newTenantEnd}
+                onChange={(e) => setNewTenantEnd(e.target.value)}
+                className="h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={savingTenant}
+              className="h-9 px-4 rounded-xl bg-[#F5B014] hover:bg-[#E09F0D] text-xs font-bold text-gray-900 cursor-pointer disabled:opacity-60"
+            >
+              {savingTenant ? "Menyimpan..." : "+ Tambah Penghuni"}
+            </button>
+          </form>
+
         <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-gray-50 border-b border-gray-200 text-gray-600">
               <tr>
                 <th className="p-3 font-bold">Nama Tenant</th>
+                <th className="p-3 font-bold">No. WA</th>
+                <th className="p-3 font-bold">Email</th>
+                <th className="p-3 font-bold">No. KTP</th>
                 <th className="p-3 font-bold">Apartemen / Unit</th>
                 <th className="p-3 font-bold">No. Kontrak</th>
                 <th className="p-3 font-bold">Periode Kontrak</th>
@@ -451,7 +648,7 @@ export function DatabaseView({
             <tbody className="divide-y divide-gray-100">
               {filteredAdmissions.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-6 text-center text-gray-400">
+                  <td colSpan={9} className="p-6 text-center text-gray-400">
                     Tidak ada data penghuni untuk filter ini.
                   </td>
                 </tr>
@@ -459,6 +656,9 @@ export function DatabaseView({
                 filteredAdmissions.map((a) => (
                   <tr key={a.id}>
                     <td className="p-3 font-bold text-gray-900">{a.nama}</td>
+                    <td className="p-3 text-gray-700">{a.noWhatsapp || "-"}</td>
+                    <td className="p-3 text-gray-600">{a.email || "-"}</td>
+                    <td className="p-3 text-gray-700">{a.noId || "-"}</td>
                     <td className="p-3 font-semibold">
                       {a.kodeProperty} - {a.nomorProperty}
                     </td>
@@ -483,6 +683,7 @@ export function DatabaseView({
               )}
             </tbody>
           </table>
+        </div>
         </div>
       )}
 
@@ -1623,8 +1824,8 @@ export function DatabaseView({
         danger={confirmState.danger}
         onCancel={() => setConfirmState((s) => ({ ...s, open: false }))}
         onConfirm={async () => {
-          setConfirmState((s) => ({ ...s, open: false }));
           await confirmState.action();
+          setConfirmState((s) => ({ ...s, open: false }));
         }}
       />
     </div>

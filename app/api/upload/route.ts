@@ -32,7 +32,7 @@ export async function POST(req: Request) {
     formData.append("folder", folder);
     formData.append("signature", signature);
 
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
       method: "POST",
       body: formData,
     });
@@ -45,13 +45,12 @@ export async function POST(req: Request) {
       );
     }
 
-    // Add f_auto,q_auto optimization to the returned URL
-    const optimizedUrl = String(json.secure_url).replace(
-      "/upload/",
-      "/upload/f_auto,q_auto/"
-    );
+    const isImage = json.resource_type === "image" && json.format !== "pdf";
+    const finalUrl = isImage
+      ? String(json.secure_url).replace("/upload/", "/upload/f_auto,q_auto/")
+      : String(json.secure_url);
 
-    return NextResponse.json({ url: optimizedUrl, provider: "cloudinary" });
+    return NextResponse.json({ url: finalUrl, provider: "cloudinary" });
   } catch {
     return NextResponse.json({ error: "Gagal memproses upload gambar." }, { status: 500 });
   }

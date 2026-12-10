@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useState } from "react";
 
 export interface PopupState {
   open: boolean;
@@ -98,7 +98,7 @@ interface ConfirmModalProps {
   message: string;
   confirmLabel?: string;
   danger?: boolean;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
   onCancel: () => void;
 }
 
@@ -111,12 +111,26 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
+  const [loading, setLoading] = useState(false);
+
   if (!open) return null;
+
+  const handleConfirm = async () => {
+    if (loading) return;
+    setLoading(true);
+    try {
+      await onConfirm();
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div
       className="fixed inset-0 z-[105] bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      onClick={onCancel}
+      onClick={() => {
+        if (!loading) onCancel();
+      }}
     >
       <div
         className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-gray-100 text-center space-y-4"
@@ -142,21 +156,23 @@ export function ConfirmModal({
         <div className="flex gap-2.5 pt-1">
           <button
             type="button"
+            disabled={loading}
             onClick={onCancel}
-            className="flex-1 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700 cursor-pointer"
+            className="flex-1 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             Batal
           </button>
           <button
             type="button"
-            onClick={onConfirm}
-            className={`flex-1 py-2 rounded-xl border text-xs font-bold text-gray-900 cursor-pointer ${
+            disabled={loading}
+            onClick={handleConfirm}
+            className={`flex-1 py-2 rounded-xl border text-xs font-bold text-gray-900 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
               danger
                 ? "bg-[#FF7B7B] hover:bg-[#F25C5C] border-[#D94343]"
                 : "bg-[#65C484] hover:bg-[#52B572] border-[#4A9F65]"
             }`}
           >
-            {confirmLabel}
+            {loading ? "Memproses..." : confirmLabel}
           </button>
         </div>
       </div>

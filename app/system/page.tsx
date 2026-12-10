@@ -70,48 +70,28 @@ export default function HomePage() {
   const [depositAdjustments, setDepositAdjustments] = useState<DepositAdjustment[]>([]);
 
   const loadAllData = useCallback(async () => {
-    const ts = Date.now();
-    const [masterRes, showRes, admRes, opsRes, finRes] = await Promise.all([
-      fetch(`/api/master?t=${ts}`, { cache: "no-store" }),
-      fetch(`/api/show-units?t=${ts}`, { cache: "no-store" }),
-      fetch(`/api/admissions?t=${ts}`, { cache: "no-store" }),
-      fetch(`/api/operations?t=${ts}`, { cache: "no-store" }),
-      fetch(`/api/finance?t=${ts}`, { cache: "no-store" }),
-    ]);
-    if (masterRes.ok) {
-      const m = await masterRes.json();
-      setProperties(m.properties || []);
-      setUnits(m.units || []);
-      setPics(m.pics || []);
-    }
-    if (showRes.ok) {
-      const s = await showRes.json();
-      setShowUnits(s.showUnits || []);
-    }
-    if (admRes.ok) {
-      const a = await admRes.json();
-      setAdmissions(a.admissions || []);
-    }
-    if (opsRes.ok) {
-      const o = await opsRes.json();
-      setLogistics(o.logistics || []);
-      setMaintenanceTickets(o.maintenanceTickets || []);
-      setAdditionalRequests(o.additionalRequests || []);
-      setOwnerSurveys(o.ownerSurveys || []);
-      setOwnerAdmissions(o.ownerAdmissions || []);
-      setVendors(o.vendors || []);
-      setStockPurchases(o.stockPurchases || []);
-      setVendorPayments(o.vendorPayments || []);
-      setParkingMembers(o.parkingMembers || []);
-      setDailyTasks(o.dailyTasks || []);
-    }
-    if (finRes.ok) {
-      const f = await finRes.json();
-      setReceivables(f.receivables || []);
-      setSettlements(f.settlements || []);
-      setDepositAdjustments(f.depositAdjustments || []);
-      setInvoices(f.invoices || []);
-    }
+    const res = await fetch(`/api/bootstrap?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const d = await res.json();
+    setProperties(d.properties || []);
+    setUnits(d.units || []);
+    setPics(d.pics || []);
+    setShowUnits(d.showUnits || []);
+    setAdmissions(d.admissions || []);
+    setLogistics(d.logistics || []);
+    setMaintenanceTickets(d.maintenanceTickets || []);
+    setAdditionalRequests(d.additionalRequests || []);
+    setOwnerSurveys(d.ownerSurveys || []);
+    setOwnerAdmissions(d.ownerAdmissions || []);
+    setVendors(d.vendors || []);
+    setStockPurchases(d.stockPurchases || []);
+    setVendorPayments(d.vendorPayments || []);
+    setParkingMembers(d.parkingMembers || []);
+    setDailyTasks(d.dailyTasks || []);
+    setReceivables(d.receivables || []);
+    setSettlements(d.settlements || []);
+    setDepositAdjustments(d.depositAdjustments || []);
+    setInvoices(d.invoices || []);
   }, []);
 
   useEffect(() => {

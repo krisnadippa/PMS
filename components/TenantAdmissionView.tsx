@@ -9,7 +9,7 @@ import {
 } from "@/lib/official-documents";
 import { PopupState } from "./PopupFeedback";
 import { formatDotNumber } from "@/lib/currency";
-import { compressAndUploadImage } from "@/lib/image-upload";
+import { compressAndUploadImage, uploadAnyFile } from "@/lib/image-upload";
 
 interface TenantAdmissionViewProps {
   admissions: TenantAdmission[];
@@ -155,13 +155,16 @@ export function TenantAdmissionView({
       }
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      onNotify({ type: "error", title: "File Terlalu Besar", message: "Ukuran file maksimal 2 MB." });
+    if (file.size > 10 * 1024 * 1024) {
+      onNotify({ type: "error", title: "File Terlalu Besar", message: "Ukuran file maksimal 10 MB." });
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => cb(reader.result as string, file.name);
-    reader.readAsDataURL(file);
+    try {
+      const url = await uploadAnyFile(file, "familienhaus/tenant-admission");
+      cb(url, file.name);
+    } catch {
+      onNotify({ type: "error", title: "Gagal Upload", message: "Gagal mengunggah file ke Cloudinary." });
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
