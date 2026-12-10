@@ -2,13 +2,18 @@ import { NextResponse } from "next/server";
 import { readDb, writeDb } from "@/lib/db";
 import { UnitStatus } from "@/lib/types";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   const db = await readDb();
-  return NextResponse.json({
-    properties: db.properties,
-    units: db.units,
-    pics: db.pics,
-  });
+  return NextResponse.json(
+    {
+      properties: db.properties,
+      units: db.units,
+      pics: db.pics,
+    },
+    { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+  );
 }
 
 export async function POST(req: Request) {

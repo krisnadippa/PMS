@@ -1,3 +1,4 @@
+export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { readDb, writeDb } from "@/lib/db";
 import { TenantAdmission } from "@/lib/types";

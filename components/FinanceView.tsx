@@ -67,7 +67,10 @@ export function FinanceView({
     "invoices"
   );
   const [showCashForm, setShowCashForm] = useState(false);
-  const [invProp, setInvProp] = useState("PRS");
+  const [invProp, setInvProp] = useState("");
+  const activeInvProp = properties.some((p) => p.code === invProp)
+    ? invProp
+    : properties[0]?.code || units[0]?.propertyCode || invProp;
   const [invUnit, setInvUnit] = useState("2/C01/06");
   const [invType, setInvType] = useState<"CSI" | "CSO">("CSI");
   const [invStatus, setInvStatus] = useState<"Open" | "Paid">("Open");
@@ -428,7 +431,7 @@ export function FinanceView({
                     Kode Property
                   </label>
                   <select
-                    value={invProp}
+                    value={activeInvProp}
                     onChange={(e) => setInvProp(e.target.value)}
                     className="h-8 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
                   >

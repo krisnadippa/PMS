@@ -6,9 +6,8 @@ import { LocalDatabase } from "./types";
 const DB_PATH = path.join(process.cwd(), "data", "db.json");
 
 const globalForDb = globalThis as unknown as {
-  __familienDbCache?: LocalDatabase;
-  __familienDbInitPromise?: Promise<LocalDatabase>;
   __familienPgPool?: Pool;
+  __familienTableReady?: boolean;
 };
 
 function getPool(): Pool {
@@ -17,9 +16,11 @@ function getPool(): Pool {
     throw new Error("DATABASE_URL belum diatur di .env.local");
   }
   if (!globalForDb.__familienPgPool) {
+    const cleanUrl = url.replace(/sslmode=require\b/i, "sslmode=verify-full");
     globalForDb.__familienPgPool = new Pool({
-      connectionString: url,
+      connectionString: cleanUrl,
       ssl: { rejectUnauthorized: false },
+      max: 5,
     });
   }
   return globalForDb.__familienPgPool;
@@ -111,13 +112,16 @@ const INITIAL_DB: LocalDatabase = {
 
 async function initAndLoadFromNeon(): Promise<LocalDatabase> {
   const pool = getPool();
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS app_state (
-      id TEXT PRIMARY KEY,
-      data JSONB NOT NULL,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    )
-  `);
+  if (!globalForDb.__familienTableReady) {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS app_state (
+        id TEXT PRIMARY KEY,
+        data JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `);
+    globalForDb.__familienTableReady = true;
+  }
 
   const { rows } = await pool.query(`SELECT data FROM app_state WHERE id = 'main' LIMIT 1`);
   let parsed: Partial<LocalDatabase>;
@@ -142,7 +146,7 @@ async function initAndLoadFromNeon(): Promise<LocalDatabase> {
     parsed = (rows[0]?.data || {}) as Partial<LocalDatabase>;
   }
 
-  const merged: LocalDatabase = {
+  return {
     ...INITIAL_DB,
     ...parsed,
     logistics: parsed.logistics ?? INITIAL_DB.logistics,
@@ -160,24 +164,13 @@ async function initAndLoadFromNeon(): Promise<LocalDatabase> {
     parkingMembers: parsed.parkingMembers ?? INITIAL_DB.parkingMembers,
     dailyTasks: parsed.dailyTasks ?? INITIAL_DB.dailyTasks,
   };
-  globalForDb.__familienDbCache = merged;
-  return merged;
 }
 
 export async function readDb(): Promise<LocalDatabase> {
-  if (globalForDb.__familienDbCache) {
-    return globalForDb.__familienDbCache;
-  }
-  if (!globalForDb.__familienDbInitPromise) {
-    globalForDb.__familienDbInitPromise = initAndLoadFromNeon().finally(() => {
-      globalForDb.__familienDbInitPromise = undefined;
-    });
-  }
-  return globalForDb.__familienDbInitPromise;
+  return initAndLoadFromNeon();
 }
 
 export async function writeDb(data: LocalDatabase): Promise<void> {
-  globalForDb.__familienDbCache = data;
   const pool = getPool();
   await pool.query(
     `INSERT INTO app_state (id, data, updated_at) VALUES ('main', $1::jsonb, NOW()) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,

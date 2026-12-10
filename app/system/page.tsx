@@ -70,12 +70,13 @@ export default function HomePage() {
   const [depositAdjustments, setDepositAdjustments] = useState<DepositAdjustment[]>([]);
 
   const loadAllData = useCallback(async () => {
+    const ts = Date.now();
     const [masterRes, showRes, admRes, opsRes, finRes] = await Promise.all([
-      fetch("/api/master"),
-      fetch("/api/show-units"),
-      fetch("/api/admissions"),
-      fetch("/api/operations"),
-      fetch("/api/finance"),
+      fetch(`/api/master?t=${ts}`, { cache: "no-store" }),
+      fetch(`/api/show-units?t=${ts}`, { cache: "no-store" }),
+      fetch(`/api/admissions?t=${ts}`, { cache: "no-store" }),
+      fetch(`/api/operations?t=${ts}`, { cache: "no-store" }),
+      fetch(`/api/finance?t=${ts}`, { cache: "no-store" }),
     ]);
     if (masterRes.ok) {
       const m = await masterRes.json();

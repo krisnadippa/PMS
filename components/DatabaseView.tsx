@@ -158,7 +158,11 @@ export function DatabaseView({
   };
 
   // Create Unit form
-  const [newProp, setNewProp] = useState(properties[0]?.code || "PRS");
+  const [newProp, setNewProp] = useState(properties[0]?.code || "");
+  const activeNewProp = properties.some((p) => p.code === newProp)
+    ? newProp
+    : properties[0]?.code || newProp;
+  const [savingUnit, setSavingUnit] = useState(false);
   const [newUnitNo, setNewUnitNo] = useState("");
   const [newUnitType, setNewUnitType] = useState<"Studio" | "1 BR" | "2 BR">("Studio");
   const [newKondisi, setNewKondisi] = useState<"Furnished" | "Unfurnished" | "Semi Furnished">("Furnished");
@@ -227,20 +231,22 @@ export function DatabaseView({
 
   const handleAddUnit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newUnitNo.trim()) {
+    if (savingUnit) return;
+    if (!activeNewProp || !newUnitNo.trim()) {
       notify({
         type: "warning",
         title: "Data Belum Lengkap",
-        message: "Nomor unit wajib diisi sebelum menambahkan unit baru.",
+        message: "Properti dan nomor unit wajib diisi sebelum menambahkan unit baru.",
       });
       return;
     }
+    setSavingUnit(true);
     try {
       const res = await fetch("/api/master", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          propertyCode: newProp,
+          propertyCode: activeNewProp,
           unitNumber: newUnitNo,
           type: newUnitType,
           status: "Available",
@@ -279,8 +285,10 @@ export function DatabaseView({
       notify({
         type: "error",
         title: "Koneksi Bermasalah",
-        message: "Tidak dapat terhubung ke server lokal. Silakan coba lagi.",
+        message: "Tidak dapat terhubung ke server. Silakan coba lagi.",
       });
+    } finally {
+      setSavingUnit(false);
     }
   };
 
@@ -487,7 +495,7 @@ export function DatabaseView({
             <div>
               <label className="block text-[11px] font-bold text-gray-700 mb-1">Property</label>
               <select
-                value={newProp}
+                value={activeNewProp}
                 onChange={(e) => {
                   const code = e.target.value;
                   setNewProp(code);
@@ -603,9 +611,10 @@ export function DatabaseView({
             </div>
             <button
               type="submit"
-              className="h-9 px-4 rounded-xl bg-[#F5B014] hover:bg-[#E09F0D] text-xs font-bold text-gray-900 cursor-pointer"
+              disabled={savingUnit}
+              className="h-9 px-4 rounded-xl bg-[#F5B014] hover:bg-[#E09F0D] text-xs font-bold text-gray-900 cursor-pointer disabled:opacity-60"
             >
-              + Tambah Unit
+              {savingUnit ? "Menyimpan..." : "+ Tambah Unit"}
             </button>
           </form>
 

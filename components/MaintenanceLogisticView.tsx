@@ -54,7 +54,10 @@ export function MaintenanceLogisticView({
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
 
   // Page 12: Work Order Request form state
-  const [kodeProperty, setKodeProperty] = useState(properties[0]?.code || "PRS");
+  const [kodeProperty, setKodeProperty] = useState(properties[0]?.code || "");
+  const activeKodeProp = properties.some((p) => p.code === kodeProperty)
+    ? kodeProperty
+    : properties[0]?.code || kodeProperty;
   const [detailTicket, setDetailTicket] = useState<MaintenanceTicket | null>(null);
   const [tahap1Photos, setTahap1Photos] = useState<string[]>([]);
   const [savingTahap1, setSavingTahap1] = useState(false);
@@ -153,7 +156,7 @@ export function MaintenanceLogisticView({
         body: JSON.stringify({
           kind: "maintenance-create",
           tanggal: tanggalPengerjaan || new Date().toISOString().slice(0, 10),
-          kodeProperty,
+          kodeProperty: activeKodeProp,
           nomorUnit,
           pelapor: requestOleh,
           kategori: kodeKerja === "Log" ? "Lainnya" : "AC",
@@ -745,7 +748,7 @@ export function MaintenanceLogisticView({
                 <div>
                   <label className={labelCls}>Kode Property *</label>
                   <select
-                    value={kodeProperty}
+                    value={activeKodeProp}
                     onChange={(e) => setKodeProperty(e.target.value)}
                     className={inputCls}
                   >
