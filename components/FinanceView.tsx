@@ -35,18 +35,34 @@ const parseRp = (s: string) => Number((s || "0").replace(/\D/g, "")) || 0;
 function buildWaReminderText(
   stage: "H-7" | "H-3" | "JATUH TEMPO" | "H+1",
   propCode: string,
-  unitNo: string
+  unitNo: string,
+  opts?: {
+    tenantName?: string;
+    dueDate?: string;
+    sisaTagihan?: number;
+    invoiceUrl?: string;
+  }
 ): string {
+  const sapaan = opts?.tenantName ? `Hi Kak ${opts.tenantName},` : "Hi Kak,";
+  const infoTagihan = [
+    `Unit : *${propCode} - ${unitNo}*`,
+    opts?.dueDate ? `Jatuh Tempo : *${opts.dueDate}*` : "",
+    opts?.sisaTagihan !== undefined ? `Sisa Tagihan : *${formatRp(opts.sisaTagihan)}*` : "",
+    opts?.invoiceUrl ? `\n📄 *Lihat & Download Invoice PDF:*\n${opts.invoiceUrl}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
   if (stage === "H-7") {
-    return `Hi kak..\nPesan ini adalah Pengingat JTPS unit properti mu,\n*Berikut kami kirimkan Invoice unit ${unitNo}*\n*Lakukan pembayaran sebelum tgl Jatuh Tempo, untuk menghindari denda 100k yang dapat mengurangi nilai deposit mu, pada keterlambatan H+1. Serta pemadaman Listrik Air Sementara, yang dikenakan biaya 150k untuk menyalakan kembali.*\n_Terimakasih untuk pembayaran sewa yang tepat waktu akan memudahkan Mili dan team menghandle segala administrasi terkait hunianmu_\n*Have a Good Day*\n_Familien Haus Living_`;
+    return `${sapaan}\n\nBerikut adalah pengingat pembayaran sewa (H-7):\n${infoTagihan}\n\nMohon lakukan pembayaran sebelum tanggal jatuh tempo untuk menghindari denda keterlambatan Rp 100.000 (H+1) serta pemutusan sementara listrik & air (biaya aktivasi kembali Rp 150.000).\n\nTerima kasih atas kerja samanya.\n*Have a Good Day!*\n_Familien Haus Living_`;
   }
   if (stage === "H-3") {
-    return `Hi kak,\nBerikut adalah Reminder pembayaran Sewa unit :\n*${propCode} - ${unitNo}*\n_Jika terdapat ketidaknyamanan pada Hunianmu, Jangan Sungkan dan Ragu untuk : Rekam Video/Foto, lalu melaporkan nya ke nomer ini_\n*Have a blessed Day*\n*_Familien Haus Living_*`;
+    return `${sapaan}\n\nBerikut adalah pengingat pembayaran sewa unit Anda (H-3):\n${infoTagihan}\n\nJika ada kendala atau ketidaknyamanan pada hunian, jangan ragu untuk merekam foto/video dan melaporkannya ke nomor ini.\n\n*Have a Blessed Day!*\n_Familien Haus Living_`;
   }
   if (stage === "JATUH TEMPO") {
-    return `Hi kak,\nBerikut adalah Reminder pembayaran Sewa unit :\n*${propCode} - ${unitNo}*\nDimohon untuk pembayaran sudah bisa kami terima hari ini ya kak. Karena hari ini tanggal Jatuh Tempo.\n*Dan untuk menghindari denda 100k yang dapat mengurangi nilai deposit mu, pada keterlambatan H+1. Serta pemadaman Listrik Air Sementara, yang dikenakan biaya 150k untuk menyalakan kembali.*\n*_Familien Haus Living_*`;
+    return `${sapaan}\n\nHari ini adalah tanggal *Jatuh Tempo* pembayaran sewa unit Anda:\n${infoTagihan}\n\nDimohon pembayarannya dapat kami terima hari ini ya Kak, untuk menghindari denda Rp 100.000 pada keterlambatan H+1 serta pemutusan sementara listrik & air (biaya aktivasi Rp 150.000).\n\nTerima kasih.\n_Familien Haus Living_`;
   }
-  return `Hi kak,\nBerikut adalah Reminder pembayaran Sewa unit :\n*${propCode} - ${unitNo}*\n*Pembayaran akan kami tunggu hari ini sampai jam 14.00*\n* *Jika belum kami terima, denda sebesar 100k akan diberlakukan dan mengurangi nilai deposit.*\n* *Serta akan dilakukan pemutusan aliran WE (Listrik & Air) pada unit hari ini jam 14.00. Dan diperlukan biaya 150k untuk menyalakan WE kembali.*\n*_Familien Haus Living_*`;
+  return `${sapaan}\n\nPengingat keterlambatan pembayaran sewa (*H+1*):\n${infoTagihan}\n\n*Pembayaran kami tunggu hari ini maksimal pukul 14.00 WIB.*\n• Jika belum kami terima, denda Rp 100.000 akan diberlakukan (memotong nilai deposit).\n• Serta akan dilakukan pemutusan aliran WE (Listrik & Air) pada unit pukul 14.00 WIB (biaya aktivasi kembali Rp 150.000).\n\n_Familien Haus Living_`;
 }
 
 export function FinanceView({
@@ -176,13 +192,16 @@ export function FinanceView({
     }
   };
 
-  const selectedUnit = units.find((u) => u.id === selectedUnitId);
+  const activeUnitId = units.some((u) => u.id === selectedUnitId)
+    ? selectedUnitId
+    : units[0]?.id || "";
+  const selectedUnit = units.find((u) => u.id === activeUnitId);
   const propInfo = properties.find((p) => selectedUnit && p.code === selectedUnit.propertyCode);
   const ownerInfo = ownerAdmissions.find(
     (o) =>
       selectedUnit &&
-      o.kodeProperty === selectedUnit.propertyCode &&
-      o.nomorUnit === selectedUnit.unitNumber
+      o.kodeProperty.trim().toUpperCase() === selectedUnit.propertyCode.trim().toUpperCase() &&
+      o.nomorUnit.trim().toLowerCase() === selectedUnit.unitNumber.trim().toLowerCase()
   );
   const tenantAdmForUnit = admissions.find(
     (a) =>
@@ -232,10 +251,14 @@ export function FinanceView({
       .filter((u) => u.status === "Active" || u.status === "Booking")
       .map((u, idx) => {
         const adm = admissions.find(
-          (a) => a.kodeProperty === u.propertyCode && a.nomorProperty === u.unitNumber
+          (a) =>
+            a.kodeProperty.trim().toUpperCase() === u.propertyCode.trim().toUpperCase() &&
+            a.nomorProperty.trim().toLowerCase() === u.unitNumber.trim().toLowerCase()
         );
         const own = ownerAdmissions.find(
-          (o) => o.kodeProperty === u.propertyCode && o.nomorUnit === u.unitNumber
+          (o) =>
+            o.kodeProperty.trim().toUpperCase() === u.propertyCode.trim().toUpperCase() &&
+            o.nomorUnit.trim().toLowerCase() === u.unitNumber.trim().toLowerCase()
         );
         const jtps = adm ? parseRp(adm.hargaSewa) : 3500000;
         const feeRatio = (own?.managementFeePct ?? 20) / 100;
@@ -301,12 +324,14 @@ export function FinanceView({
         body: JSON.stringify({
           kind: "process-settlement",
           periode,
-          ownerName: ownerInfo?.namaOwner || propInfo?.ownerName || selectedUnit.ownerName || "Pemilik Unit",
+          ownerName: ownerInfo?.namaOwner || selectedUnit.ownerName || propInfo?.ownerName || "Pemilik Unit",
           kodeProperty: selectedUnit.propertyCode,
           nomorUnit: selectedUnit.unitNumber,
-          bankInfo: ownerInfo
-            ? `${ownerInfo.bankName} - ${ownerInfo.noRekening}`
-            : selectedUnit.ownerRekening || propInfo?.noRekening || "Belum ada rekening",
+          bankInfo:
+            (ownerInfo ? `${ownerInfo.bankName} - ${ownerInfo.noRekening}` : "") ||
+            selectedUnit.ownerRekening ||
+            propInfo?.noRekening ||
+            "Belum ada rekening",
           pendapatanBruto: brutoNum,
           managementFee: mgmtFeeNum,
           receivableIds: uncollectedOwnerCharges.map((r) => r.id),
@@ -1271,34 +1296,84 @@ export function FinanceView({
                 <th className="p-3 font-bold">Apt / Unit</th>
                 <th className="p-3 font-bold">Status</th>
                 <th className="p-3 font-bold">Nama Penyewa</th>
-                <th className="p-3 font-bold">Harga Sewa</th>
+                <th className="p-3 font-bold">Harga Sewa / Sisa</th>
                 <th className="p-3 font-bold">Periode Bayar</th>
                 <th className="p-3 font-bold">Jatuh Tempo</th>
                 <th className="p-3 font-bold">Kirim WA Reminder</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {units.map((u) => {
-                const adm = admissions.find(
-                  (a) => a.kodeProperty === u.propertyCode && a.nomorProperty === u.unitNumber
-                );
-                const matchedInv = invoices.find(
-                  (inv) =>
-                    inv.kodeProperty === u.propertyCode &&
-                    inv.nomorProperty === u.unitNumber &&
-                    inv.typeInvoice === "CSI"
-                );
-                const dueDateStr =
-                  matchedInv?.jatuhTempo || adm?.tanggalSelesaiKontrak || adm?.tanggalCheckIn || "";
-                const todayStr = new Date().toISOString().slice(0, 10);
-                const diffDays = dueDateStr
-                  ? Math.round(
-                      (new Date(`${dueDateStr}T00:00:00`).getTime() -
-                        new Date(`${todayStr}T00:00:00`).getTime()) /
-                        86400000
-                    )
-                  : null;
-                return (
+              {(() => {
+                const norm = (v?: string) => (v || "").trim().toLowerCase();
+                const jtpsRows = units
+                  .map((u) => {
+                    const adm = admissions.find(
+                      (a) =>
+                        norm(a.kodeProperty) === norm(u.propertyCode) &&
+                        norm(a.nomorProperty) === norm(u.unitNumber)
+                    );
+                    if (!adm) return null;
+
+                    const matchedInv =
+                      invoices.find(
+                        (inv) =>
+                          norm(inv.kodeProperty) === norm(u.propertyCode) &&
+                          norm(inv.nomorProperty) === norm(u.unitNumber) &&
+                          inv.typeInvoice === "CSI"
+                      ) ||
+                      invoices.find(
+                        (inv) =>
+                          norm(inv.kodeProperty) === norm(u.propertyCode) &&
+                          norm(inv.nomorProperty) === norm(u.unitNumber)
+                      );
+
+                    const invTagihan =
+                      matchedInv && matchedInv.biayaSewa
+                        ? matchedInv.biayaSewa * (matchedInv.jumlahPeriode || 1) +
+                          (matchedInv.depositTerm1 || 0) +
+                          (matchedInv.depositTerm2 || 0)
+                        : matchedInv?.jumlahTagihan;
+                    const invPaid = matchedInv
+                      ? (matchedInv.downPayment || 0) + (matchedInv.fullPayment || 0)
+                      : 0;
+                    const invSisa =
+                      matchedInv && invTagihan !== undefined
+                        ? matchedInv.status === "Paid"
+                          ? 0
+                          : Math.max(0, invTagihan - invPaid)
+                        : parseRp(adm.hargaSewa);
+                    const isPaid =
+                      matchedInv !== undefined &&
+                      (matchedInv.status === "Paid" || invSisa <= 0);
+
+                    if (isPaid) return null;
+
+                    const dueDateStr =
+                      matchedInv?.jatuhTempo || adm.tanggalSelesaiKontrak || adm.tanggalCheckIn || "";
+                    const todayStr = new Date().toISOString().slice(0, 10);
+                    const diffDays = dueDateStr
+                      ? Math.round(
+                          (new Date(`${dueDateStr}T00:00:00`).getTime() -
+                            new Date(`${todayStr}T00:00:00`).getTime()) /
+                            86400000
+                        )
+                      : null;
+
+                    return { u, adm, matchedInv, invSisa, dueDateStr, diffDays };
+                  })
+                  .filter((row): row is NonNullable<typeof row> => row !== null);
+
+                if (jtpsRows.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={7} className="p-6 text-center text-gray-500 font-semibold">
+                        Tidak ada tagihan penyewa yang belum dibayar saat ini.
+                      </td>
+                    </tr>
+                  );
+                }
+
+                return jtpsRows.map(({ u, adm, matchedInv, invSisa, dueDateStr, diffDays }) => (
                   <tr key={u.id}>
                     <td className="p-3 font-bold text-gray-900">
                       {u.propertyCode} {u.unitNumber}
@@ -1308,19 +1383,20 @@ export function FinanceView({
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           u.status === "Active"
                             ? "bg-emerald-50 text-emerald-700"
-                            : "bg-gray-100 text-gray-600"
+                            : "bg-amber-50 text-amber-700"
                         }`}
                       >
                         {u.status === "Active" ? "Tersewa" : u.status}
                       </span>
                     </td>
-                    <td className="p-3 font-semibold">{adm?.nama || "-"}</td>
-                    <td className="p-3 font-bold">
-                      {adm ? `Rp ${adm.hargaSewa}` : "-"}
-                    </td>
+                    <td className="p-3 font-semibold">{adm.nama}</td>
                     <td className="p-3">
-                      {adm ? `Per ${adm.periodePembayaran} Bulan` : "-"}
+                      <p className="font-bold text-gray-900">Rp {adm.hargaSewa}</p>
+                      <p className="text-[10px] font-bold text-red-600">
+                        Sisa: {formatRp(invSisa)}
+                      </p>
                     </td>
+                    <td className="p-3">Per {adm.periodePembayaran} Bulan</td>
                     <td className="p-3">
                       {dueDateStr ? (
                         <div className="space-y-0.5">
@@ -1356,8 +1432,17 @@ export function FinanceView({
                             key={stage}
                             type="button"
                             onClick={() => {
-                              const text = buildWaReminderText(stage, u.propertyCode, u.unitNumber);
-                              const rawPhone = (adm?.noWhatsapp || "").replace(/\D/g, "");
+                              const targetInvId = matchedInv?.id || adm.id || "";
+                              const invoiceUrl = targetInvId
+                                ? `${window.location.origin}/invoice/${targetInvId}`
+                                : "";
+                              const text = buildWaReminderText(stage, u.propertyCode, u.unitNumber, {
+                                tenantName: adm.nama,
+                                dueDate: dueDateStr,
+                                sisaTagihan: invSisa,
+                                invoiceUrl,
+                              });
+                              const rawPhone = (adm.noWhatsapp || "").replace(/\D/g, "");
                               const waPhone = rawPhone.startsWith("0")
                                 ? `62${rawPhone.slice(1)}`
                                 : rawPhone;
@@ -1374,8 +1459,8 @@ export function FinanceView({
                       </div>
                     </td>
                   </tr>
-                );
-              })}
+                ));
+              })()}
             </tbody>
           </table>
         </div>
@@ -1398,15 +1483,22 @@ export function FinanceView({
                   Pilih Unit / Pemilik
                 </label>
                 <select
-                  value={selectedUnitId}
+                  value={activeUnitId}
                   onChange={(e) => setSelectedUnitId(e.target.value)}
                   className="w-full h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
                 >
-                  {units.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.propertyCode} - {u.unitNumber} ({u.ownerName || "Owner"})
-                    </option>
-                  ))}
+                  {units.map((u) => {
+                    const own = ownerAdmissions.find(
+                      (o) =>
+                        o.kodeProperty.trim().toUpperCase() === u.propertyCode.trim().toUpperCase() &&
+                        o.nomorUnit.trim().toLowerCase() === u.unitNumber.trim().toLowerCase()
+                    );
+                    return (
+                      <option key={u.id} value={u.id}>
+                        {u.propertyCode} - {u.unitNumber} ({own?.namaOwner || u.ownerName || "Owner"})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <div>
@@ -1425,14 +1517,26 @@ export function FinanceView({
             <div className="bg-gray-50 rounded-xl p-3 border border-gray-200 text-xs space-y-1">
               <p>
                 Pemilik Unit:{" "}
-                <strong>{ownerInfo?.namaOwner || propInfo?.ownerName || selectedUnit?.ownerName || "-"}</strong>
+                <strong>{ownerInfo?.namaOwner || selectedUnit?.ownerName || propInfo?.ownerName || "-"}</strong>
               </p>
               <p>
                 Rekening Tujuan:{" "}
                 <strong>
-                  {ownerInfo
-                    ? `${ownerInfo.bankName} - ${ownerInfo.noRekening}`
-                    : selectedUnit?.ownerRekening || propInfo?.noRekening || "Belum diatur di Database Unit"}
+                  {(ownerInfo ? `${ownerInfo.bankName} - ${ownerInfo.noRekening}` : "") ||
+                    selectedUnit?.ownerRekening ||
+                    propInfo?.noRekening ||
+                    "Belum diatur di Database Unit"}
+                </strong>
+              </p>
+              <p>
+                Periode Kerjasama Owner:{" "}
+                <strong>
+                  {(ownerInfo?.tanggalMulai || selectedUnit?.ownerKerjasamaMulai) ||
+                  (ownerInfo?.tanggalSelesai || selectedUnit?.ownerKerjasamaSelesai)
+                    ? `${ownerInfo?.tanggalMulai || selectedUnit?.ownerKerjasamaMulai || "-"} s/d ${
+                        ownerInfo?.tanggalSelesai || selectedUnit?.ownerKerjasamaSelesai || "-"
+                      }`
+                    : "Belum diatur (bisa diisi di Database Unit / Admission Owner)"}
                 </strong>
               </p>
               {tenantAdmissionForUnit && (

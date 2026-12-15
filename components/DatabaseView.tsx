@@ -187,6 +187,8 @@ export function DatabaseView({
   const [newOwnerContact, setNewOwnerContact] = useState("");
   const [newOwnerEmail, setNewOwnerEmail] = useState("");
   const [newOwnerRek, setNewOwnerRek] = useState("");
+  const [newOwnerKerjasamaMulai, setNewOwnerKerjasamaMulai] = useState("");
+  const [newOwnerKerjasamaSelesai, setNewOwnerKerjasamaSelesai] = useState("");
 
   // Edit Unit state
   const [editingUnit, setEditingUnit] = useState<UnitMaster | null>(null);
@@ -272,6 +274,8 @@ export function DatabaseView({
           ownerContact: newOwnerContact,
           ownerEmail: newOwnerEmail,
           ownerRekening: newOwnerRek,
+          ownerKerjasamaMulai: newOwnerKerjasamaMulai,
+          ownerKerjasamaSelesai: newOwnerKerjasamaSelesai,
         }),
       });
       const json = await res.json();
@@ -290,6 +294,8 @@ export function DatabaseView({
       setNewOwnerContact("");
       setNewOwnerEmail("");
       setNewOwnerRek("");
+      setNewOwnerKerjasamaMulai("");
+      setNewOwnerKerjasamaSelesai("");
       await onRefresh();
       notify({
         type: "success",
@@ -810,6 +816,24 @@ export function DatabaseView({
                 className="h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
               />
             </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Mulai Kerjasama</label>
+              <input
+                type="date"
+                value={newOwnerKerjasamaMulai}
+                onChange={(e) => setNewOwnerKerjasamaMulai(e.target.value)}
+                className="h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Selesai Kerjasama</label>
+              <input
+                type="date"
+                value={newOwnerKerjasamaSelesai}
+                onChange={(e) => setNewOwnerKerjasamaSelesai(e.target.value)}
+                className="h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
             <button
               type="submit"
               disabled={savingUnit}
@@ -832,6 +856,7 @@ export function DatabaseView({
                   <th className="p-3 font-bold">Owner</th>
                   <th className="p-3 font-bold">Kontak & Email</th>
                   <th className="p-3 font-bold">Rekening</th>
+                  <th className="p-3 font-bold">Periode Kerjasama</th>
                   <th className="p-3 font-bold">Status</th>
                   <th className="p-3 font-bold">Aksi</th>
                 </tr>
@@ -853,6 +878,11 @@ export function DatabaseView({
                       <div className="text-gray-400">{u.ownerEmail || ""}</div>
                     </td>
                     <td className="p-3 font-semibold text-gray-700">{u.ownerRekening || "-"}</td>
+                    <td className="p-3 text-gray-700 text-[11px] whitespace-nowrap">
+                      {u.ownerKerjasamaMulai || u.ownerKerjasamaSelesai
+                        ? `${u.ownerKerjasamaMulai || "-"} s/d ${u.ownerKerjasamaSelesai || "-"}`
+                        : "-"}
+                    </td>
                     <td className="p-3">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -1548,6 +1578,28 @@ export function DatabaseView({
                     setEditingUnit({ ...editingUnit, ownerRekening: e.target.value })
                   }
                   placeholder="Contoh: BCA 1234567890"
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Mulai Kerjasama Owner</label>
+                <input
+                  type="date"
+                  value={editingUnit.ownerKerjasamaMulai || ""}
+                  onChange={(e) =>
+                    setEditingUnit({ ...editingUnit, ownerKerjasamaMulai: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Selesai Kerjasama Owner</label>
+                <input
+                  type="date"
+                  value={editingUnit.ownerKerjasamaSelesai || ""}
+                  onChange={(e) =>
+                    setEditingUnit({ ...editingUnit, ownerKerjasamaSelesai: e.target.value })
+                  }
                   className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
                 />
               </div>

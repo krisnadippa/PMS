@@ -2,7 +2,7 @@
 import React, { useState } from "react";
 import { DepositAdjustment, TenantAdmission } from "@/lib/types";
 import { formatDotNumber, parseDotNumber } from "@/lib/currency";
-import { generateSimplePdfBlob, triggerBlobDownload } from "@/lib/pdf-generator";
+import { generateRfdPdfBlob, triggerBlobDownload } from "@/lib/pdf-generator";
 
 interface DepositViewProps {
   admissions: TenantAdmission[];
@@ -44,7 +44,7 @@ export function DepositView({ admissions, adjustments, onRefresh }: DepositViewP
     await onRefresh();
   };
 
-  const handleDownloadRfdPdf = (
+  const handleDownloadRfdPdf = async (
     a: TenantAdmission,
     t1: number,
     t2: number,
@@ -52,21 +52,34 @@ export function DepositView({ admissions, adjustments, onRefresh }: DepositViewP
     net: number,
     adj?: DepositAdjustment
   ) => {
-    const blob = generateSimplePdfBlob("FAMILIEN HAUS LIVING - RINCIAN REFUND DEPOSIT (RFD)", [
-      `Nama Tenant     : ${a.nama}`,
-      `Unit Properti   : ${a.kodeProperty} - ${a.nomorProperty}`,
-      `Periode Sewa    : ${a.tanggalMulaiKontrak} s/d ${a.tanggalSelesaiKontrak}`,
-      `Check Out Date  : ${adj?.checkOutDate || a.tanggalSelesaiKontrak}`,
-      `Bank Account    : ${adj?.bankAccount || "-"}`,
-      `Name Account    : ${adj?.nameAccount || a.nama}`,
-      "",
-      `Deposit Term 1  : ${formatRp(t1)} (${a.tanggalDeposit})`,
-      `Deposit Term 2  : ${formatRp(t2)} (${a.tanggalDepositTermin2})`,
-      `Total Deposit   : ${formatRp(t1 + t2)}`,
-      `Potongan        : - ${formatRp(pot)} (${adj?.catatanPotongan || "Tidak ada"})`,
-      `SISA REFUND     : ${formatRp(net)}`,
-      `Status RFD      : ${adj?.statusRefund || "Held"}`,
-    ]);
+    let logoBytes: Uint8Array | null = null;
+    try {
+      const res = await fetch("/logo-familien.jpg");
+      if (res.ok) logoBytes = new Uint8Array(await res.arrayBuffer());
+    } catch {
+      logoBytes = null;
+    }
+    const blob = generateRfdPdfBlob(
+      {
+        namaTenant: a.nama,
+        kodeProperty: a.kodeProperty,
+        nomorProperty: a.nomorProperty,
+        periodeSewa: `${a.tanggalMulaiKontrak} s/d ${a.tanggalSelesaiKontrak}`,
+        checkOutDate: adj?.checkOutDate || a.tanggalSelesaiKontrak,
+        bankAccount: adj?.bankAccount || "-",
+        nameAccount: adj?.nameAccount || a.nama,
+        t1Formatted: formatRp(t1),
+        t1Date: a.tanggalDeposit || "-",
+        t2Formatted: formatRp(t2),
+        t2Date: a.tanggalDepositTermin2 || "-",
+        totalDepositFormatted: formatRp(t1 + t2),
+        potonganFormatted: formatRp(pot),
+        catatanPotongan: adj?.catatanPotongan || "Tidak ada",
+        netRefundFormatted: formatRp(net),
+        statusRfd: adj?.statusRefund || "Held",
+      },
+      logoBytes
+    );
     triggerBlobDownload(blob, `RFD-${a.nama}-${a.nomorProperty.replace(/\//g, "")}.pdf`);
   };
 

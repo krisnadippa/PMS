@@ -334,6 +334,7 @@ export async function POST(req: Request) {
       typeUnit: body.typeUnit || "Studio",
       managementFeePct: Number(body.managementFeePct || 10),
       tanggalMulai: body.tanggalMulai || now.slice(0, 10),
+      tanggalSelesai: body.tanggalSelesai || "",
       ktpPhoto: body.ktpPhoto || null,
       pksFile: body.pksFile || null,
       pksFileName: body.pksFileName || "",
@@ -344,7 +345,9 @@ export async function POST(req: Request) {
 
     // Sync unit ke Database Unit
     const existingUnitIdx = db.units.findIndex(
-      (u) => u.propertyCode === adm.kodeProperty && u.unitNumber === adm.nomorUnit
+      (u) =>
+        u.propertyCode.trim().toUpperCase() === adm.kodeProperty.trim().toUpperCase() &&
+        u.unitNumber.trim().toLowerCase() === adm.nomorUnit.trim().toLowerCase()
     );
     if (existingUnitIdx !== -1) {
       db.units[existingUnitIdx] = {
@@ -352,6 +355,8 @@ export async function POST(req: Request) {
         ownerName: adm.namaOwner,
         ownerContact: adm.noWhatsapp,
         ownerRekening: `${adm.bankName} ${adm.noRekening}`.trim(),
+        ownerKerjasamaMulai: adm.tanggalMulai,
+        ownerKerjasamaSelesai: adm.tanggalSelesai || "",
         type: adm.typeUnit,
       };
     } else {
@@ -364,6 +369,8 @@ export async function POST(req: Request) {
         ownerName: adm.namaOwner,
         ownerContact: adm.noWhatsapp,
         ownerRekening: `${adm.bankName} ${adm.noRekening}`.trim(),
+        ownerKerjasamaMulai: adm.tanggalMulai,
+        ownerKerjasamaSelesai: adm.tanggalSelesai || "",
       });
     }
 

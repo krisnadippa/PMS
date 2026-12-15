@@ -441,6 +441,8 @@ export function OwnerAdmissionView({
   const [nomorUnit, setNomorUnit] = useState("");
   const [typeUnit, setTypeUnit] = useState<"Studio" | "1 BR" | "2 BR">("1 BR");
   const [managementFeePct, setManagementFeePct] = useState("10");
+  const [tanggalMulai, setTanggalMulai] = useState("");
+  const [tanggalSelesai, setTanggalSelesai] = useState("");
   const [ktpPhoto, setKtpPhoto] = useState<string | null>(null);
   const [pksFile, setPksFile] = useState<string | null>(null);
   const [pksFileName, setPksFileName] = useState("");
@@ -482,6 +484,7 @@ export function OwnerAdmissionView({
         <tr><td><strong>No. KTP / Identitas</strong></td><td>${noKtp || "-"}</td></tr>
         <tr><td><strong>No. WhatsApp</strong></td><td>${noWhatsapp || "-"}</td></tr>
         <tr><td><strong>Properti / Unit</strong></td><td>${kodeProperty} - ${nomorUnit || "-"} (${typeUnit})</td></tr>
+        <tr><td><strong>Periode Kerjasama</strong></td><td>${tanggalMulai || "-"} s/d ${tanggalSelesai || "-"}</td></tr>
         <tr><td><strong>Management Fee FHL</strong></td><td>${managementFeePct || 10}% dari Pendapatan Sewa Bruto</td></tr>
         <tr><td><strong>Rekening Transfer</strong></td><td>${bankName} - ${noRekening || "-"}</td></tr>
       </table>
@@ -513,6 +516,8 @@ export function OwnerAdmissionView({
         nomorUnit,
         typeUnit,
         managementFeePct: Number(managementFeePct || 10),
+        tanggalMulai,
+        tanggalSelesai,
         ktpPhoto,
         pksFile,
         pksFileName,
@@ -524,6 +529,8 @@ export function OwnerAdmissionView({
       setNamaOwner("");
       setNomorUnit("");
       setNoRekening("");
+      setTanggalMulai("");
+      setTanggalSelesai("");
       setKtpPhoto(null);
       setPksFile(null);
       setPksFileName("");
@@ -682,6 +689,23 @@ export function OwnerAdmissionView({
               onChange={(e) => setManagementFeePct(e.target.value)}
               className={inputCls}
             />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className={labelCls}>Mulai Kerjasama</label>
+              <SplitDateInput
+                value={tanggalMulai}
+                onChange={setTanggalMulai}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Selesai Kerjasama</label>
+              <SplitDateInput
+                value={tanggalSelesai}
+                onChange={setTanggalSelesai}
+              />
+            </div>
           </div>
 
           <button

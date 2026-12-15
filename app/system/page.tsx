@@ -161,7 +161,7 @@ export default function HomePage() {
           onLogout={handleLogout}
         />
 
-        <main className="flex-1 p-5 md:p-6 overflow-y-auto">
+        <main className="flex-1 p-3 sm:p-5 md:p-6 pb-24 md:pb-6 overflow-y-auto min-w-0">
           {activeMenu === "dashboard" && (
             <DashboardView
               user={user}

@@ -21,6 +21,8 @@ export interface UnitMaster {
   ownerContact?: string;
   ownerEmail?: string;
   ownerRekening?: string;
+  ownerKerjasamaMulai?: string;
+  ownerKerjasamaSelesai?: string;
 }
 
 export interface PicMaster {
@@ -273,6 +275,7 @@ export interface OwnerAdmission {
   typeUnit: "Studio" | "1 BR" | "2 BR";
   managementFeePct: number;
   tanggalMulai: string;
+  tanggalSelesai?: string;
   ktpPhoto?: string | null;
   pksFile?: string | null;
   pksFileName?: string;

@@ -83,6 +83,8 @@ export async function POST(req: Request) {
     ownerContact,
     ownerEmail,
     ownerRekening,
+    ownerKerjasamaMulai,
+    ownerKerjasamaSelesai,
   } = body as {
     propertyCode: string;
     unitNumber: string;
@@ -95,6 +97,8 @@ export async function POST(req: Request) {
     ownerContact?: string;
     ownerEmail?: string;
     ownerRekening?: string;
+    ownerKerjasamaMulai?: string;
+    ownerKerjasamaSelesai?: string;
   };
 
   if (!propertyCode || !unitNumber?.trim()) {
@@ -132,6 +136,8 @@ export async function POST(req: Request) {
     ownerContact: ownerContact?.trim() || "",
     ownerEmail: ownerEmail?.trim() || "",
     ownerRekening: ownerRekening?.trim() || "",
+    ownerKerjasamaMulai: ownerKerjasamaMulai?.trim() || "",
+    ownerKerjasamaSelesai: ownerKerjasamaSelesai?.trim() || "",
   };
   db.units.push(newUnit);
   await writeDb(db);
@@ -195,6 +201,8 @@ export async function PATCH(req: Request) {
     ownerContact,
     ownerEmail,
     ownerRekening,
+    ownerKerjasamaMulai,
+    ownerKerjasamaSelesai,
   } = body as {
     id: string;
     propertyCode?: string;
@@ -208,6 +216,8 @@ export async function PATCH(req: Request) {
     ownerContact?: string;
     ownerEmail?: string;
     ownerRekening?: string;
+    ownerKerjasamaMulai?: string;
+    ownerKerjasamaSelesai?: string;
   };
   const db = await readDb();
   const idx = db.units.findIndex((u) => u.id === id);
@@ -227,6 +237,8 @@ export async function PATCH(req: Request) {
     ...(ownerContact !== undefined ? { ownerContact: ownerContact.trim() } : {}),
     ...(ownerEmail !== undefined ? { ownerEmail: ownerEmail.trim() } : {}),
     ...(ownerRekening !== undefined ? { ownerRekening: ownerRekening.trim() } : {}),
+    ...(ownerKerjasamaMulai !== undefined ? { ownerKerjasamaMulai: ownerKerjasamaMulai.trim() } : {}),
+    ...(ownerKerjasamaSelesai !== undefined ? { ownerKerjasamaSelesai: ownerKerjasamaSelesai.trim() } : {}),
   };
   await writeDb(db);
   return NextResponse.json({ unit: db.units[idx] });

@@ -530,3 +530,218 @@ export function generateFinanceInvoicePdfBlob(
   }
   return new Blob([out], { type: "application/pdf" });
 }
+
+export interface RfdPdfData {
+  namaTenant: string;
+  kodeProperty: string;
+  nomorProperty: string;
+  periodeSewa: string;
+  checkOutDate: string;
+  bankAccount: string;
+  nameAccount: string;
+  t1Formatted: string;
+  t1Date: string;
+  t2Formatted: string;
+  t2Date: string;
+  totalDepositFormatted: string;
+  potonganFormatted: string;
+  catatanPotongan: string;
+  netRefundFormatted: string;
+  statusRfd: string;
+}
+
+export function generateRfdPdfBlob(
+  data: RfdPdfData,
+  logoJpegBytes?: Uint8Array | null
+): Blob {
+  const encoder = new TextEncoder();
+  const logoDims = logoJpegBytes ? getJpegDimensions(logoJpegBytes) : null;
+  const hasLogo = Boolean(logoJpegBytes && logoDims && logoDims.width > 0 && logoDims.height > 0);
+
+  const cmds: string[] = [];
+  const drawText = (
+    x: number,
+    y: number,
+    text: string,
+    font: "F1" | "F2" = "F1",
+    size = 10,
+    rgb: [number, number, number] = [0.1, 0.1, 0.1]
+  ) => {
+    cmds.push(
+      `${rgb[0]} ${rgb[1]} ${rgb[2]} rg BT /${font} ${size} Tf 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm (${escapePdfText(text)}) Tj ET 0 0 0 rg`
+    );
+  };
+  const drawLine = (x1: number, y1: number, x2: number, y2: number, width = 0.75, gray = 0.8) => {
+    cmds.push(`${width} w ${gray} G ${x1.toFixed(2)} ${y1.toFixed(2)} m ${x2.toFixed(2)} ${y2.toFixed(2)} l S 0 G`);
+  };
+  const drawColorRect = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    fillRgb?: [number, number, number],
+    strokeGray?: number
+  ) => {
+    if (fillRgb && strokeGray !== undefined) {
+      cmds.push(
+        `${fillRgb[0]} ${fillRgb[1]} ${fillRgb[2]} rg ${strokeGray} G 0.75 w ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re B 0 0 0 rg 0 G`
+      );
+    } else if (fillRgb) {
+      cmds.push(
+        `${fillRgb[0]} ${fillRgb[1]} ${fillRgb[2]} rg ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f 0 0 0 rg`
+      );
+    } else if (strokeGray !== undefined) {
+      cmds.push(`${strokeGray} G 0.75 w ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re S 0 G`);
+    }
+  };
+
+  // Navy Header + Gold Accent
+  drawColorRect(0, 742, 595, 100, [0.118, 0.161, 0.231]);
+  drawColorRect(0, 737, 595, 5, [0.961, 0.69, 0.078]);
+
+  let textStartX = 45;
+  if (hasLogo && logoDims) {
+    const targetH = 50;
+    const targetW = (logoDims.width / logoDims.height) * targetH;
+    cmds.push(`q ${targetW.toFixed(2)} 0 0 ${targetH.toFixed(2)} 45 766 cm /Im1 Do Q`);
+    textStartX = 45 + targetW + 14;
+  }
+
+  drawText(textStartX, 798, "FAMILIEN HAUS LIVING", "F2", 15, [1, 1, 1]);
+  drawText(textStartX, 782, "Property Management & Living Services", "F1", 9, [0.82, 0.85, 0.9]);
+  drawText(textStartX, 769, "Rincian Pengembalian Deposit (RFD)", "F1", 8.5, [0.961, 0.69, 0.078]);
+
+  drawText(395, 798, "REFUND DEPOSIT", "F2", 16, [0.961, 0.69, 0.078]);
+  drawText(395, 780, `Check-Out : ${data.checkOutDate}`, "F1", 9.5, [1, 1, 1]);
+  drawText(395, 766, `Status    : ${data.statusRfd.toUpperCase()}`, "F2", 9, [0.82, 0.95, 0.85]);
+
+  // 2-Column Metadata
+  drawColorRect(45, 634, 244, 84, [0.975, 0.98, 0.99], 0.85);
+  drawText(57, 702, "DATA PENGHUNI & UNIT", "F2", 8.5, [0.35, 0.4, 0.5]);
+  drawText(57, 685, data.namaTenant || "-", "F2", 11, [0.1, 0.1, 0.1]);
+  drawText(57, 669, `Unit    : ${data.kodeProperty} - ${data.nomorProperty}`, "F1", 9.5, [0.25, 0.25, 0.25]);
+  drawText(57, 654, `Periode : ${data.periodeSewa}`, "F1", 9, [0.25, 0.25, 0.25]);
+
+  drawColorRect(306, 634, 244, 84, [0.975, 0.98, 0.99], 0.85);
+  drawText(318, 702, "REKENING TUJUAN REFUND", "F2", 8.5, [0.35, 0.4, 0.5]);
+  drawText(318, 685, data.nameAccount || data.namaTenant || "-", "F2", 10.5, [0.1, 0.1, 0.1]);
+  drawText(318, 669, `No. Rek / Bank : ${data.bankAccount || "-"}`, "F1", 9.5, [0.2, 0.2, 0.2]);
+  drawText(318, 654, `Status RFD     : ${data.statusRfd}`, "F2", 9.5, [0.08, 0.45, 0.25]);
+
+  // Table Header
+  const tableTop = 612;
+  drawColorRect(45, tableTop - 24, 505, 24, [0.118, 0.161, 0.231]);
+  drawText(55, tableTop - 16, "NO", "F2", 9, [1, 1, 1]);
+  drawText(90, tableTop - 16, "KOMPONEN DEPOSIT & POTONGAN", "F2", 9, [1, 1, 1]);
+  drawText(335, tableTop - 16, "TANGGAL / KET", "F2", 9, [1, 1, 1]);
+  drawText(445, tableTop - 16, "NOMINAL", "F2", 9, [1, 1, 1]);
+
+  // Row 1: Deposit Term 1
+  const r1Bottom = tableTop - 52;
+  drawColorRect(45, r1Bottom, 505, 28, [1, 1, 1], 0.85);
+  drawText(58, tableTop - 40, "1", "F1", 9.5);
+  drawText(90, tableTop - 40, "Deposit Sewa Termin 1", "F1", 9.5);
+  drawText(335, tableTop - 40, data.t1Date || "-", "F1", 9);
+  drawText(445, tableTop - 40, data.t1Formatted, "F2", 9.5);
+
+  // Row 2: Deposit Term 2
+  const r2Bottom = r1Bottom - 28;
+  drawColorRect(45, r2Bottom, 505, 28, [0.985, 0.985, 0.99], 0.85);
+  drawText(58, r1Bottom - 16, "2", "F1", 9.5);
+  drawText(90, r1Bottom - 16, "Deposit Sewa Termin 2", "F1", 9.5);
+  drawText(335, r1Bottom - 16, data.t2Date || "-", "F1", 9);
+  drawText(445, r1Bottom - 16, data.t2Formatted, "F2", 9.5);
+
+  // Row 3: Potongan
+  const r3Bottom = r2Bottom - 32;
+  drawColorRect(45, r3Bottom, 505, 32, [1, 0.97, 0.97], 0.85);
+  drawText(58, r2Bottom - 18, "3", "F1", 9.5);
+  drawText(90, r2Bottom - 18, "Potongan Kerusakan / Denda / Tunggakan", "F1", 9.5, [0.7, 0.15, 0.15]);
+  drawText(335, r2Bottom - 18, (data.catatanPotongan || "Tidak ada").slice(0, 22), "F1", 8.5, [0.35, 0.35, 0.35]);
+  drawText(445, r2Bottom - 18, `- ${data.potonganFormatted}`, "F2", 9.5, [0.75, 0.15, 0.15]);
+
+  // Summary Box
+  const boxTop = r3Bottom - 18;
+  drawColorRect(295, boxTop - 82, 255, 82, [0.975, 0.98, 0.99], 0.75);
+  drawText(308, boxTop - 20, "Total Deposit Masuk", "F1", 9.5, [0.2, 0.2, 0.2]);
+  drawText(440, boxTop - 20, data.totalDepositFormatted, "F2", 9.5, [0.1, 0.1, 0.1]);
+  drawText(308, boxTop - 38, "Total Potongan", "F1", 9.5, [0.75, 0.15, 0.15]);
+  drawText(440, boxTop - 38, `- ${data.potonganFormatted}`, "F2", 9.5, [0.75, 0.15, 0.15]);
+
+  drawColorRect(295, boxTop - 82, 255, 26, [0.118, 0.161, 0.231]);
+  drawText(308, boxTop - 72, "SISA REFUND (NET)", "F2", 10, [0.961, 0.69, 0.078]);
+  drawText(440, boxTop - 72, data.netRefundFormatted, "F2", 10.5, [1, 1, 1]);
+
+  // Signatures
+  const sigY = 105;
+  drawText(75, sigY + 46, "Disiapkan Oleh,", "F1", 9, [0.3, 0.3, 0.3]);
+  drawLine(55, sigY, 195, sigY, 0.75, 0.5);
+  drawText(78, sigY - 14, "Admin / Finance", "F2", 9, [0.15, 0.15, 0.15]);
+
+  drawText(415, sigY + 46, "Diterima Oleh,", "F1", 9, [0.3, 0.3, 0.3]);
+  drawLine(385, sigY, 525, sigY, 0.75, 0.5);
+  drawText(415, sigY - 14, data.namaTenant || "Tenant", "F2", 9, [0.15, 0.15, 0.15]);
+
+  drawLine(45, 58, 550, 58, 0.5, 0.85);
+  drawText(45, 44, "Familien Haus Living - Official Refund Deposit Document", "F1", 8, [0.5, 0.5, 0.5]);
+
+  const streamStr = cmds.join("\n");
+  const streamBytes = encoder.encode(streamStr);
+
+  const xObjectRes = hasLogo ? " /XObject << /Im1 6 0 R >>" : "";
+  const obj1 = encoder.encode("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  const obj2 = encoder.encode("2 0 obj\n<< /Type /Pages /Kids [5 0 R] /Count 1 >>\nendobj\n");
+  const obj3 = encoder.encode("3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n");
+  const obj4 = encoder.encode("4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n");
+  const obj5 = encoder.encode(
+    `5 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${hasLogo ? 7 : 6} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xObjectRes} >> >>\nendobj\n`
+  );
+
+  const chunks: Uint8Array[] = [];
+  const offsets: number[] = [0];
+  let totalLen = 0;
+  const pushBytes = (b: Uint8Array) => {
+    chunks.push(b);
+    totalLen += b.length;
+  };
+
+  pushBytes(encoder.encode("%PDF-1.4\n"));
+  [obj1, obj2, obj3, obj4, obj5].forEach((obj) => {
+    offsets.push(totalLen);
+    pushBytes(obj);
+  });
+
+  if (hasLogo && logoJpegBytes && logoDims) {
+    offsets.push(totalLen);
+    pushBytes(
+      encoder.encode(
+        `6 0 obj\n<< /Type /XObject /Subtype /Image /Width ${logoDims.width} /Height ${logoDims.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logoJpegBytes.length} >>\nstream\n`
+      )
+    );
+    pushBytes(logoJpegBytes);
+    pushBytes(encoder.encode("\nendstream\nendobj\n"));
+  }
+
+  offsets.push(totalLen);
+  const contentId = hasLogo ? 7 : 6;
+  pushBytes(encoder.encode(`${contentId} 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n`));
+  pushBytes(streamBytes);
+  pushBytes(encoder.encode("\nendstream\nendobj\n"));
+
+  const xrefOffset = totalLen;
+  const objCount = offsets.length;
+  let xref = `xref\n0 ${objCount}\n0000000000 65535 f \n`;
+  for (let i = 1; i < offsets.length; i++) {
+    xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  xref += `trailer\n<< /Size ${objCount} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  pushBytes(encoder.encode(xref));
+
+  const out = new Uint8Array(totalLen);
+  let pos = 0;
+  for (const c of chunks) {
+    out.set(c, pos);
+    pos += c.length;
+  }
+  return new Blob([out], { type: "application/pdf" });
+}

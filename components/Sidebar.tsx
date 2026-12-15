@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useState } from "react";
 import { FamilienLogo } from "./Logo";
 
 export type MenuKey =
@@ -137,11 +137,20 @@ interface SidebarProps {
 }
 
 export function Sidebar({ activeMenu, onSelectMenu, onLogout }: SidebarProps) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mainItems = MENU_ITEMS.filter((m) => m.key !== "setting");
   const settingItem = MENU_ITEMS.find((m) => m.key === "setting")!;
 
+  const mobileQuickItems: { key: MenuKey; shortLabel: string }[] = [
+    { key: "dashboard", shortLabel: "Home" },
+    { key: "tenant-show-unit", shortLabel: "Show Unit" },
+    { key: "finance", shortLabel: "Finance" },
+    { key: "maintenance-logistic", shortLabel: "Work Order" },
+  ];
+
   return (
-    <aside className="w-[232px] shrink-0 bg-[#3F3F3F] h-screen sticky top-0 flex flex-col justify-between py-5 px-3 select-none overflow-y-auto border-r border-black/10">
+    <>
+    <aside className="hidden md:flex w-[232px] shrink-0 bg-[#3F3F3F] h-screen sticky top-0 flex-col justify-between py-5 px-3 select-none overflow-y-auto border-r border-black/10">
       <div>
         {/* Brand Header */}
         <div className="flex items-center gap-3 px-2.5 pb-5 mb-4 border-b border-white/10">
@@ -210,5 +219,139 @@ export function Sidebar({ activeMenu, onSelectMenu, onLogout }: SidebarProps) {
         )}
       </div>
     </aside>
+
+    {/* Mobile Sidebar Drawer (Opens from left when Menu is clicked) */}
+    {mobileMenuOpen && (
+      <div
+        className="md:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex"
+        onClick={() => setMobileMenuOpen(false)}
+      >
+        <aside
+          className="w-[252px] max-w-[82vw] bg-[#3F3F3F] h-full flex flex-col justify-between py-5 px-3 select-none overflow-y-auto shadow-2xl border-r border-white/10"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div>
+            <div className="flex items-center justify-between px-2 pb-4 mb-3 border-b border-white/10">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FamilienLogo size={36} compact />
+                <div className="min-w-0">
+                  <p className="text-[13px] font-extrabold tracking-wide text-white leading-tight truncate">
+                    FAMILIEN HAUS
+                  </p>
+                  <p className="text-[10px] font-semibold tracking-wider text-[#F5B014] leading-tight mt-0.5 truncate">
+                    HAUS LIVING
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-2.5 py-1 rounded-lg bg-white/10 text-[11px] font-bold text-gray-200 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <nav className="flex flex-col gap-1">
+              {mainItems.map((item) => {
+                const isActive = activeMenu === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      onSelectMenu(item.key);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[12.5px] font-semibold transition-all duration-150 cursor-pointer ${
+                      isActive
+                        ? "bg-[#F5B014] text-gray-900 font-bold shadow-sm"
+                        : "text-gray-200 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    <MenuIcon menuKey={item.key} />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="pt-4 mt-4 border-t border-white/10 flex flex-col gap-1">
+            <button
+              type="button"
+              onClick={() => {
+                onSelectMenu("setting");
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[12.5px] font-semibold transition-all duration-150 cursor-pointer ${
+                activeMenu === settingItem.key
+                  ? "bg-[#F5B014] text-gray-900 font-bold shadow-sm"
+                  : "text-gray-200 hover:bg-white/10 hover:text-white"
+              }`}
+            >
+              <MenuIcon menuKey="setting" />
+              <span>Setting</span>
+            </button>
+
+            {onLogout && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onLogout();
+                }}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[12.5px] font-semibold text-red-300 hover:bg-red-500/15 hover:text-red-200 transition cursor-pointer"
+              >
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+                <span>Log Out</span>
+              </button>
+            )}
+          </div>
+        </aside>
+      </div>
+    )}
+
+    {/* Mobile Bottom Navbar */}
+    <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#3F3F3F] border-t border-white/15 px-1 py-1.5 flex items-center justify-around shadow-xl">
+      {mobileQuickItems.map((item) => {
+        const isActive = activeMenu === item.key;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => {
+              onSelectMenu(item.key);
+              setMobileMenuOpen(false);
+            }}
+            className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition cursor-pointer ${
+              isActive ? "text-[#F5B014]" : "text-gray-300"
+            }`}
+          >
+            <MenuIcon menuKey={item.key} />
+            <span>{item.shortLabel}</span>
+          </button>
+        );
+      })}
+      <button
+        type="button"
+        onClick={() => setMobileMenuOpen((v) => !v)}
+        className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition cursor-pointer ${
+          mobileMenuOpen ? "text-[#F5B014]" : "text-gray-300"
+        }`}
+      >
+        <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+        <span>Menu</span>
+      </button>
+    </nav>
+    </>
   );
 }
