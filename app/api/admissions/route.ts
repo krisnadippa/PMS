@@ -183,16 +183,25 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const body = (await req.json()) as Partial<TenantAdmission> & { id: string };
+  const body = (await req.json()) as Partial<TenantAdmission> & { id?: string };
+  if (!body?.id) {
+    return NextResponse.json({ error: "ID admission wajib disertakan." }, { status: 400 });
+  }
+  if (body.nama !== undefined && !String(body.nama).trim()) {
+    return NextResponse.json({ error: "Nama penghuni wajib diisi." }, { status: 400 });
+  }
   const db = await readDb();
   const idx = db.admissions.findIndex((a) => a.id === body.id);
   if (idx === -1) {
     return NextResponse.json({ error: "Data admission tidak ditemukan." }, { status: 404 });
   }
 
+  const { id: _ignoreId, ...updates } = body;
+  void _ignoreId;
   db.admissions[idx] = {
     ...db.admissions[idx],
-    ...body,
+    ...updates,
+    id: db.admissions[idx].id,
     updatedAt: new Date().toISOString(),
   };
   await writeDb(db);

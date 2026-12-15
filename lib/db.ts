@@ -8,6 +8,8 @@ const DB_PATH = path.join(process.cwd(), "data", "db.json");
 const globalForDb = globalThis as unknown as {
   __familienPgPool?: Pool;
   __familienTableReady?: boolean;
+  __familienDbCache?: LocalDatabase;
+  __familienCacheStamp?: string;
 };
 
 function getPool(): Pool {
@@ -123,8 +125,24 @@ async function initAndLoadFromNeon(): Promise<LocalDatabase> {
     globalForDb.__familienTableReady = true;
   }
 
-  const { rows } = await pool.query(`SELECT data FROM app_state WHERE id = 'main' LIMIT 1`);
+  if (globalForDb.__familienDbCache && globalForDb.__familienCacheStamp) {
+    try {
+      const { rows: stampRows } = await pool.query(
+        `SELECT updated_at::text AS stamp FROM app_state WHERE id = 'main' LIMIT 1`
+      );
+      if (stampRows[0]?.stamp && stampRows[0].stamp === globalForDb.__familienCacheStamp) {
+        return structuredClone(globalForDb.__familienDbCache);
+      }
+    } catch {
+      // Fallback to full load below
+    }
+  }
+
+  const { rows } = await pool.query(
+    `SELECT data, updated_at::text AS stamp FROM app_state WHERE id = 'main' LIMIT 1`
+  );
   let parsed: Partial<LocalDatabase>;
+  let stamp = "";
 
   if (rows.length === 0) {
     let seed: LocalDatabase = INITIAL_DB;
@@ -137,16 +155,18 @@ async function initAndLoadFromNeon(): Promise<LocalDatabase> {
         seed = INITIAL_DB;
       }
     }
-    await pool.query(
-      `INSERT INTO app_state (id, data) VALUES ('main', $1::jsonb) ON CONFLICT (id) DO NOTHING`,
+    const { rows: inserted } = await pool.query(
+      `INSERT INTO app_state (id, data, updated_at) VALUES ('main', $1::jsonb, clock_timestamp()) ON CONFLICT (id) DO NOTHING RETURNING updated_at::text AS stamp`,
       [JSON.stringify(seed)]
     );
     parsed = seed;
+    stamp = inserted[0]?.stamp || "";
   } else {
     parsed = (rows[0]?.data || {}) as Partial<LocalDatabase>;
+    stamp = rows[0]?.stamp || "";
   }
 
-  return {
+  const hydrated: LocalDatabase = {
     ...INITIAL_DB,
     ...parsed,
     logistics: parsed.logistics ?? INITIAL_DB.logistics,
@@ -164,6 +184,13 @@ async function initAndLoadFromNeon(): Promise<LocalDatabase> {
     parkingMembers: parsed.parkingMembers ?? INITIAL_DB.parkingMembers,
     dailyTasks: parsed.dailyTasks ?? INITIAL_DB.dailyTasks,
   };
+
+  if (stamp) {
+    globalForDb.__familienDbCache = structuredClone(hydrated);
+    globalForDb.__familienCacheStamp = stamp;
+  }
+
+  return hydrated;
 }
 
 export async function readDb(): Promise<LocalDatabase> {
@@ -172,8 +199,12 @@ export async function readDb(): Promise<LocalDatabase> {
 
 export async function writeDb(data: LocalDatabase): Promise<void> {
   const pool = getPool();
-  await pool.query(
-    `INSERT INTO app_state (id, data, updated_at) VALUES ('main', $1::jsonb, NOW()) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
+  const { rows } = await pool.query(
+    `INSERT INTO app_state (id, data, updated_at) VALUES ('main', $1::jsonb, clock_timestamp()) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = clock_timestamp() RETURNING updated_at::text AS stamp`,
     [JSON.stringify(data)]
   );
+  if (rows[0]?.stamp) {
+    globalForDb.__familienDbCache = structuredClone(data);
+    globalForDb.__familienCacheStamp = rows[0].stamp;
+  }
 }

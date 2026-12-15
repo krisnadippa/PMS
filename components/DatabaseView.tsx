@@ -192,6 +192,9 @@ export function DatabaseView({
 
   // Edit Unit state
   const [editingUnit, setEditingUnit] = useState<UnitMaster | null>(null);
+  // Edit Tenant / Penghuni state
+  const [editingTenant, setEditingTenant] = useState<TenantAdmission | null>(null);
+  const [savingEditTenant, setSavingEditTenant] = useState(false);
 
   // Confirm modal state
   const [confirmState, setConfirmState] = useState<{
@@ -343,6 +346,84 @@ export function DatabaseView({
           title: "Berhasil Diperbarui",
           message: "Data master unit berhasil diperbarui.",
         });
+      },
+    });
+  };
+
+  const confirmUpdateTenant = () => {
+    if (!editingTenant) return;
+    if (!editingTenant.nama.trim() || !editingTenant.noWhatsapp.trim()) {
+      notify({
+        type: "error",
+        title: "Validasi Gagal",
+        message: "Nama Tenant dan No. WhatsApp wajib diisi.",
+      });
+      return;
+    }
+    if (
+      editingTenant.tanggalMulaiKontrak &&
+      editingTenant.tanggalSelesaiKontrak &&
+      editingTenant.tanggalSelesaiKontrak < editingTenant.tanggalMulaiKontrak
+    ) {
+      notify({
+        type: "error",
+        title: "Tanggal Kontrak Tidak Valid",
+        message: "Tanggal selesai kontrak tidak boleh lebih awal dari tanggal mulai kontrak.",
+      });
+      return;
+    }
+    setConfirmState({
+      open: true,
+      title: "Yakin Simpan Perubahan Penghuni?",
+      message: `Data penghuni "${editingTenant.nama.trim()}" (${editingTenant.kodeProperty} - ${editingTenant.nomorProperty}) akan diperbarui di database.`,
+      confirmLabel: "Ya, Simpan Perubahan",
+      danger: false,
+      action: async () => {
+        setSavingEditTenant(true);
+        try {
+          const res = await fetch("/api/admissions", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: editingTenant.id,
+              nama: editingTenant.nama.trim(),
+              noWhatsapp: editingTenant.noWhatsapp.trim(),
+              email: (editingTenant.email || "").trim(),
+              noId: (editingTenant.noId || "").trim(),
+              kodeProperty: editingTenant.kodeProperty,
+              nomorProperty: editingTenant.nomorProperty,
+              hargaSewa: editingTenant.hargaSewa,
+              periodePembayaran: editingTenant.periodePembayaran || "1",
+              tanggalMulaiKontrak: editingTenant.tanggalMulaiKontrak,
+              tanggalSelesaiKontrak: editingTenant.tanggalSelesaiKontrak,
+              contractNumber: (editingTenant.contractNumber || "").trim(),
+            }),
+          });
+          const json = await res.json();
+          if (!res.ok) {
+            notify({
+              type: "error",
+              title: "Gagal Memperbarui",
+              message: json.error || "Perubahan data penghuni gagal disimpan.",
+            });
+            return;
+          }
+          setEditingTenant(null);
+          await onRefresh();
+          notify({
+            type: "success",
+            title: "Data Penghuni Diperbarui",
+            message: `Perubahan data "${json.admission?.nama || editingTenant.nama}" berhasil disimpan.`,
+          });
+        } catch {
+          notify({
+            type: "error",
+            title: "Koneksi Bermasalah",
+            message: "Tidak dapat terhubung ke server. Perubahan belum disimpan.",
+          });
+        } finally {
+          setSavingEditTenant(false);
+        }
       },
     });
   };
@@ -649,12 +730,13 @@ export function DatabaseView({
                 <th className="p-3 font-bold">Periode Kontrak</th>
                 <th className="p-3 font-bold">Harga Sewa</th>
                 <th className="p-3 font-bold">Signed Contract</th>
+                <th className="p-3 font-bold">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {filteredAdmissions.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="p-6 text-center text-gray-400">
+                  <td colSpan={10} className="p-6 text-center text-gray-400">
                     Tidak ada data penghuni untuk filter ini.
                   </td>
                 </tr>
@@ -683,6 +765,15 @@ export function DatabaseView({
                           Pending
                         </span>
                       )}
+                    </td>
+                    <td className="p-3">
+                      <button
+                        type="button"
+                        onClick={() => setEditingTenant({ ...a })}
+                        className="px-3 py-1 rounded-lg bg-[#FFD66B] hover:bg-[#F5B014] text-[11px] font-bold text-gray-900 cursor-pointer"
+                      >
+                        Edit
+                      </button>
                     </td>
                   </tr>
                 ))
@@ -1422,6 +1513,180 @@ export function DatabaseView({
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Modal Edit Penghuni */}
+      {editingTenant && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-5 space-y-4 shadow-xl border border-gray-200 max-h-[90vh] overflow-y-auto">
+            <h3 className="text-sm font-extrabold text-gray-900">
+              Edit Data Penghuni — {editingTenant.nama}
+            </h3>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-bold mb-1">Nama Tenant *</label>
+                <input
+                  type="text"
+                  value={editingTenant.nama}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, nama: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">No. WhatsApp *</label>
+                <input
+                  type="text"
+                  value={editingTenant.noWhatsapp}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, noWhatsapp: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Email</label>
+                <input
+                  type="email"
+                  value={editingTenant.email || ""}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, email: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">No. KTP / ID</label>
+                <input
+                  type="text"
+                  value={editingTenant.noId || ""}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, noId: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Property</label>
+                <select
+                  value={editingTenant.kodeProperty}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, kodeProperty: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-bold"
+                >
+                  {properties.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">No. Unit</label>
+                <select
+                  value={editingTenant.nomorProperty}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, nomorProperty: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-bold"
+                >
+                  {!units.some(
+                    (u) =>
+                      u.propertyCode === editingTenant.kodeProperty &&
+                      u.unitNumber === editingTenant.nomorProperty
+                  ) && (
+                    <option value={editingTenant.nomorProperty}>
+                      {editingTenant.nomorProperty}
+                    </option>
+                  )}
+                  {units
+                    .filter((u) => u.propertyCode === editingTenant.kodeProperty)
+                    .map((u) => (
+                      <option key={u.id} value={u.unitNumber}>
+                        {u.unitNumber}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Harga Sewa (Rp)</label>
+                <input
+                  type="text"
+                  value={editingTenant.hargaSewa}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, hargaSewa: e.target.value })
+                  }
+                  placeholder="Contoh: 4.500.000"
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Periode Bayar (Bulan)</label>
+                <input
+                  type="text"
+                  value={editingTenant.periodePembayaran || "1"}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, periodePembayaran: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Mulai Kontrak</label>
+                <input
+                  type="date"
+                  value={editingTenant.tanggalMulaiKontrak || ""}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, tanggalMulaiKontrak: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Selesai Kontrak</label>
+                <input
+                  type="date"
+                  value={editingTenant.tanggalSelesaiKontrak || ""}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, tanggalSelesaiKontrak: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block font-bold mb-1">No. Kontrak</label>
+                <input
+                  type="text"
+                  value={editingTenant.contractNumber || ""}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, contractNumber: e.target.value })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                disabled={savingEditTenant}
+                onClick={() => setEditingTenant(null)}
+                className="flex-1 py-2 rounded-xl bg-gray-100 text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={savingEditTenant}
+                onClick={confirmUpdateTenant}
+                className="flex-1 py-2 rounded-xl bg-[#65C484] border border-[#4A9F65] text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {savingEditTenant ? "Menyimpan..." : "Simpan Perubahan"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
