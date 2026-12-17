@@ -1,6 +1,7 @@
 "use client";
 import React, { useMemo, useState } from "react";
 import {
+  OwnerSurvey,
   PropertyMaster,
   ShowUnitRequest,
   TenantAdmission,
@@ -14,6 +15,7 @@ interface DatabaseViewProps {
   units: UnitMaster[];
   pics?: { code: string; name: string }[];
   showUnits: ShowUnitRequest[];
+  ownerSurveys?: OwnerSurvey[];
   admissions: TenantAdmission[];
   onRefresh: () => Promise<void>;
   onNotify?: (p: Omit<PopupState, "open">) => void;
@@ -24,11 +26,14 @@ export function DatabaseView({
   units,
   pics = [],
   showUnits,
+  ownerSurveys = [],
   admissions,
   onRefresh,
   onNotify,
 }: DatabaseViewProps) {
-  const [tab, setTab] = useState<"admissions" | "units" | "properties" | "pics" | "show-units">("admissions");
+  const [tab, setTab] = useState<
+    "admissions" | "units" | "properties" | "pics" | "show-units" | "owner-surveys"
+  >("admissions");
   const [filterProp, setFilterProp] = useState<string>("ALL");
   const [filterText, setFilterText] = useState<string>("");
 
@@ -169,14 +174,31 @@ export function DatabaseView({
   const [newTenantWa, setNewTenantWa] = useState("");
   const [newTenantEmail, setNewTenantEmail] = useState("");
   const [newTenantKtp, setNewTenantKtp] = useState("");
+  const [newTenantRek, setNewTenantRek] = useState("");
+  const [newTenantAlamat, setNewTenantAlamat] = useState("");
+  const [newTenantKontakDarurat, setNewTenantKontakDarurat] = useState("");
   const [newTenantProp, setNewTenantProp] = useState(properties[0]?.code || "");
   const activeNewTenantProp = properties.some((p) => p.code === newTenantProp)
     ? newTenantProp
     : properties[0]?.code || newTenantProp;
   const [newTenantUnit, setNewTenantUnit] = useState("");
   const [newTenantSewa, setNewTenantSewa] = useState("");
+  const [newTenantDeposit, setNewTenantDeposit] = useState("");
+  const [newTenantPeriodeBayar, setNewTenantPeriodeBayar] = useState("1");
+  const [newTenantMasaSewa, setNewTenantMasaSewa] = useState("");
+  const [newTenantIplOption, setNewTenantIplOption] = useState<"Dibayar Tenant" | "Free IPL">("Dibayar Tenant");
   const [newTenantStart, setNewTenantStart] = useState("");
   const [newTenantEnd, setNewTenantEnd] = useState("");
+
+  const calcMasaSewaBulan = (startStr: string, endStr: string): string => {
+    if (!startStr || !endStr) return "";
+    const s = new Date(`${startStr}T00:00:00`);
+    const e = new Date(`${endStr}T00:00:00`);
+    if (isNaN(s.getTime()) || isNaN(e.getTime()) || e < s) return "";
+    let months = (e.getFullYear() - s.getFullYear()) * 12 + (e.getMonth() - s.getMonth());
+    if (e.getDate() - s.getDate() >= 25) months += 1;
+    return String(Math.max(1, months));
+  };
   const [savingTenant, setSavingTenant] = useState(false);
   const [newUnitNo, setNewUnitNo] = useState("");
   const [newUnitType, setNewUnitType] = useState<"Studio" | "1 BR" | "2 BR">("Studio");
@@ -390,10 +412,16 @@ export function DatabaseView({
               noWhatsapp: editingTenant.noWhatsapp.trim(),
               email: (editingTenant.email || "").trim(),
               noId: (editingTenant.noId || "").trim(),
+              alamat: (editingTenant.alamat || "").trim() || "-",
+              rekeningPenghuni: (editingTenant.rekeningPenghuni || "").trim(),
+              kontakDarurat: (editingTenant.kontakDarurat || "").trim(),
               kodeProperty: editingTenant.kodeProperty,
               nomorProperty: editingTenant.nomorProperty,
               hargaSewa: editingTenant.hargaSewa,
+              depositSewa: editingTenant.depositSewa || "0",
+              masaSewa: editingTenant.masaSewa || calcMasaSewaBulan(editingTenant.tanggalMulaiKontrak, editingTenant.tanggalSelesaiKontrak) || "1",
               periodePembayaran: editingTenant.periodePembayaran || "1",
+              iplOption: editingTenant.iplOption || "Dibayar Tenant",
               tanggalMulaiKontrak: editingTenant.tanggalMulaiKontrak,
               tanggalSelesaiKontrak: editingTenant.tanggalSelesaiKontrak,
               contractNumber: (editingTenant.contractNumber || "").trim(),
@@ -508,6 +536,15 @@ export function DatabaseView({
           >
             Riwayat Show Unit ({showUnits.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setTab("owner-surveys")}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              tab === "owner-surveys" ? "bg-[#F5B014] text-gray-900" : "bg-gray-100 text-gray-600"
+            }`}
+          >
+            Riwayat Survey Unit ({ownerSurveys.length})
+          </button>
         </div>
       </div>
 
@@ -563,15 +600,19 @@ export function DatabaseView({
                     email: newTenantEmail.trim(),
                     idType: "KTP",
                     noId: newTenantKtp.trim() || "-",
-                    alamat: "-",
+                    alamat: newTenantAlamat.trim() || "-",
+                    rekeningPenghuni: newTenantRek.trim(),
+                    kontakDarurat: newTenantKontakDarurat.trim(),
                     kodeProperty: activeNewTenantProp,
                     nomorProperty: newTenantUnit.trim(),
                     tanggalCheckIn: newTenantStart || today,
                     tanggalMulaiKontrak: newTenantStart || today,
                     tanggalSelesaiKontrak: newTenantEnd || today,
                     hargaSewa: newTenantSewa.trim() || "0",
-                    masaSewa: "1",
-                    periodePembayaran: "1",
+                    depositSewa: newTenantDeposit.trim() || "0",
+                    masaSewa: newTenantMasaSewa.trim() || calcMasaSewaBulan(newTenantStart, newTenantEnd) || "1",
+                    periodePembayaran: newTenantPeriodeBayar.trim() || "1",
+                    iplOption: newTenantIplOption,
                   }),
                 });
                 const json = await res.json();
@@ -587,8 +628,15 @@ export function DatabaseView({
                 setNewTenantWa("");
                 setNewTenantEmail("");
                 setNewTenantKtp("");
+                setNewTenantRek("");
+                setNewTenantAlamat("");
+                setNewTenantKontakDarurat("");
                 setNewTenantUnit("");
                 setNewTenantSewa("");
+                setNewTenantDeposit("");
+                setNewTenantPeriodeBayar("1");
+                setNewTenantMasaSewa("");
+                setNewTenantIplOption("Dibayar Tenant");
                 setNewTenantStart("");
                 setNewTenantEnd("");
                 await onRefresh();
@@ -691,11 +739,69 @@ export function DatabaseView({
               />
             </div>
             <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Jumlah Deposit (Rp)</label>
+              <input
+                type="text"
+                value={newTenantDeposit}
+                onChange={(e) => setNewTenantDeposit(e.target.value)}
+                placeholder="500.000"
+                className="h-9 w-32 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Sistem Bayar (Bln)</label>
+              <select
+                value={newTenantPeriodeBayar}
+                onChange={(e) => setNewTenantPeriodeBayar(e.target.value)}
+                className="h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+              >
+                <option value="1">Per 1 Bulan</option>
+                <option value="3">Per 3 Bulan</option>
+                <option value="6">Per 6 Bulan</option>
+                <option value="12">Per 12 Bulan</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">No. Rekening Penghuni</label>
+              <input
+                type="text"
+                value={newTenantRek}
+                onChange={(e) => setNewTenantRek(e.target.value)}
+                placeholder="BCA 1234567890"
+                className="h-9 w-40 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Alamat sesuai KTP</label>
+              <input
+                type="text"
+                value={newTenantAlamat}
+                onChange={(e) => setNewTenantAlamat(e.target.value)}
+                placeholder="Alamat KTP..."
+                className="h-9 w-48 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">No. HP Kontak Darurat</label>
+              <input
+                type="text"
+                value={newTenantKontakDarurat}
+                onChange={(e) => setNewTenantKontakDarurat(e.target.value)}
+                placeholder="0812..."
+                className="h-9 w-36 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
+              />
+            </div>
+            <div>
               <label className="block text-[11px] font-bold text-gray-700 mb-1">Mulai Kontrak</label>
               <input
                 type="date"
                 value={newTenantStart}
-                onChange={(e) => setNewTenantStart(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setNewTenantStart(val);
+                  const auto = calcMasaSewaBulan(val, newTenantEnd);
+                  if (auto) setNewTenantMasaSewa(auto);
+                }}
                 className="h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
               />
             </div>
@@ -704,9 +810,38 @@ export function DatabaseView({
               <input
                 type="date"
                 value={newTenantEnd}
-                onChange={(e) => setNewTenantEnd(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setNewTenantEnd(val);
+                  const auto = calcMasaSewaBulan(newTenantStart, val);
+                  if (auto) setNewTenantMasaSewa(auto);
+                }}
                 className="h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-semibold"
               />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">Masa Sewa (Bulan)</label>
+              <input
+                type="number"
+                min={1}
+                value={newTenantMasaSewa}
+                onChange={(e) => setNewTenantMasaSewa(e.target.value)}
+                placeholder="Auto"
+                className="h-9 w-24 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-gray-700 mb-1">IPL</label>
+              <select
+                value={newTenantIplOption}
+                onChange={(e) =>
+                  setNewTenantIplOption(e.target.value as "Dibayar Tenant" | "Free IPL")
+                }
+                className="h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
+              >
+                <option value="Dibayar Tenant">Dibayar Tenant</option>
+                <option value="Free IPL">Free IPL</option>
+              </select>
             </div>
             <button
               type="submit"
@@ -725,10 +860,17 @@ export function DatabaseView({
                 <th className="p-3 font-bold">No. WA</th>
                 <th className="p-3 font-bold">Email</th>
                 <th className="p-3 font-bold">No. KTP</th>
+                <th className="p-3 font-bold">Alamat KTP</th>
+                <th className="p-3 font-bold">Kontak Darurat</th>
+                <th className="p-3 font-bold">No. Rekening</th>
                 <th className="p-3 font-bold">Apartemen / Unit</th>
                 <th className="p-3 font-bold">No. Kontrak</th>
                 <th className="p-3 font-bold">Periode Kontrak</th>
+                <th className="p-3 font-bold">Masa Sewa</th>
                 <th className="p-3 font-bold">Harga Sewa</th>
+                <th className="p-3 font-bold">Deposit</th>
+                <th className="p-3 font-bold">Sistem Bayar</th>
+                <th className="p-3 font-bold">IPL</th>
                 <th className="p-3 font-bold">Signed Contract</th>
                 <th className="p-3 font-bold">Aksi</th>
               </tr>
@@ -736,25 +878,54 @@ export function DatabaseView({
             <tbody className="divide-y divide-gray-100">
               {filteredAdmissions.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="p-6 text-center text-gray-400">
+                  <td colSpan={17} className="p-6 text-center text-gray-400">
                     Tidak ada data penghuni untuk filter ini.
                   </td>
                 </tr>
               ) : (
-                filteredAdmissions.map((a) => (
+                filteredAdmissions.map((a) => {
+                  const totalDep =
+                    (Number(String(a.depositSewa || "0").replace(/\D/g, "")) || 0) +
+                    (Number(String(a.depositSewaTermin2 || "0").replace(/\D/g, "")) || 0);
+                  return (
                   <tr key={a.id}>
                     <td className="p-3 font-bold text-gray-900">{a.nama}</td>
                     <td className="p-3 text-gray-700">{a.noWhatsapp || "-"}</td>
                     <td className="p-3 text-gray-600">{a.email || "-"}</td>
                     <td className="p-3 text-gray-700">{a.noId || "-"}</td>
+                    <td className="p-3 text-gray-600 max-w-[180px] truncate" title={a.alamat}>
+                      {a.alamat && a.alamat !== "-" ? a.alamat : "-"}
+                    </td>
+                    <td className="p-3 text-gray-700">{a.kontakDarurat || "-"}</td>
+                    <td className="p-3 text-gray-700">{a.rekeningPenghuni || "-"}</td>
                     <td className="p-3 font-semibold">
                       {a.kodeProperty} - {a.nomorProperty}
                     </td>
                     <td className="p-3">SPS - {a.contractNumber || "-"}</td>
-                    <td className="p-3">
+                    <td className="p-3 whitespace-nowrap">
                       {a.tanggalMulaiKontrak} s/d {a.tanggalSelesaiKontrak}
                     </td>
-                    <td className="p-3 font-bold">Rp {a.hargaSewa}</td>
+                    <td className="p-3 whitespace-nowrap font-semibold">
+                      {a.masaSewa || calcMasaSewaBulan(a.tanggalMulaiKontrak, a.tanggalSelesaiKontrak) || "-"} Bulan
+                    </td>
+                    <td className="p-3 font-bold whitespace-nowrap">Rp {a.hargaSewa}</td>
+                    <td className="p-3 font-semibold text-gray-800 whitespace-nowrap">
+                      {totalDep > 0 ? `Rp ${totalDep.toLocaleString("id-ID")}` : "-"}
+                    </td>
+                    <td className="p-3 whitespace-nowrap">
+                      Per {a.periodePembayaran || "1"} Bulan
+                    </td>
+                    <td className="p-3 whitespace-nowrap">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          a.iplOption === "Free IPL"
+                            ? "bg-blue-50 text-blue-700"
+                            : "bg-gray-100 text-gray-700"
+                        }`}
+                      >
+                        {a.iplOption || "Dibayar Tenant"}
+                      </span>
+                    </td>
                     <td className="p-3">
                       {a.signedContractFile ? (
                         <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">
@@ -776,7 +947,8 @@ export function DatabaseView({
                       </button>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1451,6 +1623,100 @@ export function DatabaseView({
         </div>
       )}
 
+      {tab === "owner-surveys" && (
+        <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-gray-50 border-b border-gray-200 text-gray-600">
+              <tr>
+                <th className="p-3 font-bold">Nama Owner</th>
+                <th className="p-3 font-bold">No. WA</th>
+                <th className="p-3 font-bold">Property / Unit</th>
+                <th className="p-3 font-bold">Tgl & Jam Survey</th>
+                <th className="p-3 font-bold">PIC</th>
+                <th className="p-3 font-bold">Catatan Standardisasi</th>
+                <th className="p-3 font-bold">Foto Survey</th>
+                <th className="p-3 font-bold">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {(() => {
+                const q = filterText.trim().toLowerCase();
+                const list = ownerSurveys.filter((s) => {
+                  const matchProp = filterProp === "ALL" || s.kodeProperty === filterProp;
+                  const matchText =
+                    !q ||
+                    s.namaOwner.toLowerCase().includes(q) ||
+                    s.nomorUnit.toLowerCase().includes(q) ||
+                    s.kodeProperty.toLowerCase().includes(q);
+                  return matchProp && matchText;
+                });
+                if (list.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={8} className="p-6 text-center text-gray-400">
+                        Belum ada riwayat Survey Unit Owner.
+                      </td>
+                    </tr>
+                  );
+                }
+                return list.map((s) => {
+                  const validPhotos = (s.photos || []).filter((p): p is string => Boolean(p));
+                  return (
+                    <tr key={s.id}>
+                      <td className="p-3 font-bold text-gray-900">{s.namaOwner}</td>
+                      <td className="p-3 text-gray-700">{s.noWhatsapp || "-"}</td>
+                      <td className="p-3 font-semibold">
+                        {s.kodeProperty} - {s.nomorUnit}
+                      </td>
+                      <td className="p-3 whitespace-nowrap">
+                        {s.tanggalSurvey} {s.jamSurvey}
+                      </td>
+                      <td className="p-3 font-semibold">{s.picSurvey}</td>
+                      <td className="p-3 text-gray-600 max-w-[200px]">
+                        {s.catatanStandardisasi || "-"}
+                      </td>
+                      <td className="p-3">
+                        {validPhotos.length === 0 ? (
+                          <span className="text-gray-400">-</span>
+                        ) : (
+                          <div className="flex gap-1.5">
+                            {validPhotos.map((src, idx) => (
+                              <a
+                                key={idx}
+                                href={src}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="w-10 h-10 rounded-lg overflow-hidden border border-gray-200 block"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={src} alt="Survey" className="w-full h-full object-cover" />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-3">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            s.status === "Done"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : s.status === "Cancelled"
+                              ? "bg-red-50 text-red-700"
+                              : "bg-amber-50 text-amber-700"
+                          }`}
+                        >
+                          {s.status}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                });
+              })()}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {tab === "show-units" && !detailShowUnit && (
         <div className="bg-white rounded-2xl border border-gray-200 overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -1624,13 +1890,65 @@ export function DatabaseView({
                 />
               </div>
               <div>
-                <label className="block font-bold mb-1">Periode Bayar (Bulan)</label>
+                <label className="block font-bold mb-1">Jumlah Deposit (Rp)</label>
                 <input
                   type="text"
+                  value={editingTenant.depositSewa || ""}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, depositSewa: e.target.value })
+                  }
+                  placeholder="Contoh: 500.000"
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Sistem Bayar (Per ... Bulan)</label>
+                <select
                   value={editingTenant.periodePembayaran || "1"}
                   onChange={(e) =>
                     setEditingTenant({ ...editingTenant, periodePembayaran: e.target.value })
                   }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                >
+                  <option value="1">Per 1 Bulan</option>
+                  <option value="3">Per 3 Bulan</option>
+                  <option value="6">Per 6 Bulan</option>
+                  <option value="12">Per 12 Bulan</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold mb-1">No. HP Kontak Darurat</label>
+                <input
+                  type="text"
+                  value={editingTenant.kontakDarurat || ""}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, kontakDarurat: e.target.value })
+                  }
+                  placeholder="0812..."
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block font-bold mb-1">No. Rekening Penghuni</label>
+                <input
+                  type="text"
+                  value={editingTenant.rekeningPenghuni || ""}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, rekeningPenghuni: e.target.value })
+                  }
+                  placeholder="Contoh: BCA 1234567890"
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block font-bold mb-1">Alamat sesuai KTP</label>
+                <input
+                  type="text"
+                  value={editingTenant.alamat || ""}
+                  onChange={(e) =>
+                    setEditingTenant({ ...editingTenant, alamat: e.target.value })
+                  }
+                  placeholder="Alamat lengkap sesuai KTP"
                   className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
                 />
               </div>
@@ -1639,9 +1957,15 @@ export function DatabaseView({
                 <input
                   type="date"
                   value={editingTenant.tanggalMulaiKontrak || ""}
-                  onChange={(e) =>
-                    setEditingTenant({ ...editingTenant, tanggalMulaiKontrak: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const auto = calcMasaSewaBulan(val, editingTenant.tanggalSelesaiKontrak);
+                    setEditingTenant({
+                      ...editingTenant,
+                      tanggalMulaiKontrak: val,
+                      masaSewa: auto || editingTenant.masaSewa,
+                    });
+                  }}
                   className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
                 />
               </div>
@@ -1650,11 +1974,45 @@ export function DatabaseView({
                 <input
                   type="date"
                   value={editingTenant.tanggalSelesaiKontrak || ""}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const auto = calcMasaSewaBulan(editingTenant.tanggalMulaiKontrak, val);
+                    setEditingTenant({
+                      ...editingTenant,
+                      tanggalSelesaiKontrak: val,
+                      masaSewa: auto || editingTenant.masaSewa,
+                    });
+                  }}
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Masa Sewa (Bulan)</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={editingTenant.masaSewa || ""}
                   onChange={(e) =>
-                    setEditingTenant({ ...editingTenant, tanggalSelesaiKontrak: e.target.value })
+                    setEditingTenant({ ...editingTenant, masaSewa: e.target.value })
                   }
                   className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
                 />
+              </div>
+              <div>
+                <label className="block font-bold mb-1">Pilihan IPL</label>
+                <select
+                  value={editingTenant.iplOption || "Dibayar Tenant"}
+                  onChange={(e) =>
+                    setEditingTenant({
+                      ...editingTenant,
+                      iplOption: e.target.value as "Dibayar Tenant" | "Free IPL",
+                    })
+                  }
+                  className="w-full h-9 px-2.5 rounded-lg bg-[#F2F2F2] border border-gray-200 font-semibold"
+                >
+                  <option value="Dibayar Tenant">Dibayar Tenant</option>
+                  <option value="Free IPL">Free IPL</option>
+                </select>
               </div>
               <div className="col-span-2">
                 <label className="block font-bold mb-1">No. Kontrak</label>

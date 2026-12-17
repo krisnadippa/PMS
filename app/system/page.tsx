@@ -241,6 +241,8 @@ export default function HomePage() {
             <DepositView
               admissions={admissions}
               adjustments={depositAdjustments}
+              properties={properties}
+              units={units}
               onRefresh={loadAllData}
             />
           )}
@@ -281,6 +283,7 @@ export default function HomePage() {
               units={units}
               pics={pics}
               showUnits={showUnits}
+              ownerSurveys={ownerSurveys}
               admissions={admissions}
               onRefresh={loadAllData}
               onNotify={notify}

@@ -21,6 +21,7 @@ export interface UnitMaster {
   ownerContact?: string;
   ownerEmail?: string;
   ownerRekening?: string;
+  namaPemilikRekening?: string;
   ownerKerjasamaMulai?: string;
   ownerKerjasamaSelesai?: string;
 }
@@ -66,6 +67,8 @@ export interface TenantAdmission {
   idType: "KTP" | "Passport";
   noId: string;
   alamat: string;
+  rekeningPenghuni?: string;
+  kontakDarurat?: string;
   tanggalShowUnit?: string;
   tanggalCheckIn: string;
   referral?: string;
@@ -77,6 +80,7 @@ export interface TenantAdmission {
   tanggalSelesaiKontrak: string;
   masaSewa: string;
   periodePembayaran: string;
+  iplOption?: "Dibayar Tenant" | "Free IPL";
   hargaSewa: string;
   depositSewa: string;
   tanggalDeposit: string;
@@ -267,12 +271,18 @@ export interface OwnerAdmission {
   id: string;
   namaOwner: string;
   noWhatsapp: string;
+  email?: string;
   noKtp: string;
   bankName: string;
   noRekening: string;
+  namaPemilikRekening?: string;
   kodeProperty: string;
   nomorUnit: string;
   typeUnit: "Studio" | "1 BR" | "2 BR";
+  kondisi?: "Furnished" | "Unfurnished" | "Semi Furnished";
+  luas?: string;
+  ipl?: number;
+  jenisKerjasama?: string;
   managementFeePct: number;
   tanggalMulai: string;
   tanggalSelesai?: string;

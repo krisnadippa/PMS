@@ -37,7 +37,7 @@ export function OwnerSurveyView({
 
   const pendingList = useMemo(() => {
     return surveys
-      .filter((s) => s.status === "Pending" || s.status === "Cancelled")
+      .filter((s) => s.status === "Pending")
       .sort((a, b) =>
         `${a.tanggalSurvey}T${a.jamSurvey}`.localeCompare(`${b.tanggalSurvey}T${b.jamSurvey}`)
       );
@@ -108,6 +108,7 @@ export function OwnerSurveyView({
           jamSurvey,
           picSurvey,
           catatanStandardisasi,
+          photos,
         },
       }),
     });
@@ -336,13 +337,26 @@ export function OwnerSurveyView({
                         <p className="font-bold text-gray-900">{s.picSurvey}</p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectEdit(s)}
-                      className="px-4 py-1.5 rounded-full bg-[#FFD66B] hover:bg-[#F5B014] border border-[#E0A100] text-xs font-bold text-gray-900 cursor-pointer shrink-0"
-                    >
-                      Edit
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectEdit(s)}
+                        className="px-3.5 py-1.5 rounded-full bg-[#FFD66B] hover:bg-[#F5B014] border border-[#E0A100] text-xs font-bold text-gray-900 cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`Yakin batal/cancel jadwal survey ${s.namaOwner} (${s.kodeProperty} ${s.nomorUnit})?`)) {
+                            updateStatus(s.id, "Cancelled");
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-full bg-[#FF7B7B] hover:bg-[#F25C5C] border border-[#D94343] text-xs font-bold text-gray-900 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -368,10 +382,21 @@ export function OwnerSurveyView({
                     <div
                       key={pIdx}
                       onClick={() => setLightboxSrc(photo)}
-                      className="h-24 rounded-xl overflow-hidden border border-gray-300 cursor-pointer bg-white"
+                      className="relative h-24 rounded-xl overflow-hidden border border-gray-300 cursor-pointer bg-white group"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={photo} alt="Survey" className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        title="Hapus Foto"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPhotos((prev) => prev.map((p, i) => (i === pIdx ? null : p)));
+                        }}
+                        className="absolute top-1 right-1 w-6 h-6 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold flex items-center justify-center shadow cursor-pointer"
+                      >
+                        ×
+                      </button>
                     </div>
                   ) : (
                     <label
@@ -434,13 +459,19 @@ export function OwnerAdmissionView({
 }: OwnerAdmissionViewProps) {
   const [namaOwner, setNamaOwner] = useState("");
   const [noWhatsapp, setNoWhatsapp] = useState("");
+  const [email, setEmail] = useState("");
   const [noKtp, setNoKtp] = useState("");
   const [bankName, setBankName] = useState("BCA");
   const [noRekening, setNoRekening] = useState("");
+  const [namaPemilikRekening, setNamaPemilikRekening] = useState("");
   const [kodeProperty, setKodeProperty] = useState(properties[0]?.code || "PRS");
   const [nomorUnit, setNomorUnit] = useState("");
   const [typeUnit, setTypeUnit] = useState<"Studio" | "1 BR" | "2 BR">("1 BR");
-  const [managementFeePct, setManagementFeePct] = useState("10");
+  const [kondisi, setKondisi] = useState<"Furnished" | "Unfurnished" | "Semi Furnished">("Furnished");
+  const [luas, setLuas] = useState("");
+  const [ipl, setIpl] = useState("");
+  const [jenisKerjasama, setJenisKerjasama] = useState("Bagi Hasil");
+  const [managementFeePct, setManagementFeePct] = useState("20");
   const [tanggalMulai, setTanggalMulai] = useState("");
   const [tanggalSelesai, setTanggalSelesai] = useState("");
   const [ktpPhoto, setKtpPhoto] = useState<string | null>(null);
@@ -480,13 +511,16 @@ export function OwnerAdmissionView({
       <h2>PERJANJIAN KERJA SAMA (PKS) PENGELOLAAN UNIT</h2>
       <p>Pada hari ini, dibuat Perjanjian Kerja Sama pengelolaan unit antara <strong>Familien Haus Living</strong> dengan Pemilik Unit:</p>
       <table>
-        <tr><td width="35%"><strong>Nama Pemilik Unit</strong></td><td>${namaOwner || "-"}</td></tr>
+        <tr><td width="35%"><strong>Nama Pemilik (PPJB)</strong></td><td>${namaOwner || "-"}</td></tr>
         <tr><td><strong>No. KTP / Identitas</strong></td><td>${noKtp || "-"}</td></tr>
+        <tr><td><strong>Email Owner</strong></td><td>${email || "-"}</td></tr>
         <tr><td><strong>No. WhatsApp</strong></td><td>${noWhatsapp || "-"}</td></tr>
         <tr><td><strong>Properti / Unit</strong></td><td>${kodeProperty} - ${nomorUnit || "-"} (${typeUnit})</td></tr>
+        <tr><td><strong>Luas & Kondisi Unit</strong></td><td>${luas || "-"} (${kondisi})</td></tr>
+        <tr><td><strong>Nilai IPL Bulanan</strong></td><td>${ipl ? `Rp ${Number(ipl.replace(/\\D/g, "")).toLocaleString("id-ID")}` : "-"}</td></tr>
         <tr><td><strong>Periode Kerjasama</strong></td><td>${tanggalMulai || "-"} s/d ${tanggalSelesai || "-"}</td></tr>
-        <tr><td><strong>Management Fee FHL</strong></td><td>${managementFeePct || 10}% dari Pendapatan Sewa Bruto</td></tr>
-        <tr><td><strong>Rekening Transfer</strong></td><td>${bankName} - ${noRekening || "-"}</td></tr>
+        <tr><td><strong>Jenis Kerjasama & Fee</strong></td><td>${jenisKerjasama || "Bagi Hasil"} ${managementFeePct || 20}% dari Pendapatan Sewa Bruto</td></tr>
+        <tr><td><strong>Rekening Transfer</strong></td><td>${bankName} - ${noRekening || "-"} (a.n. ${namaPemilikRekening || namaOwner || "-"})</td></tr>
       </table>
       <p>Pemilik Unit menyerahkan pengelolaan sewa dan perawatan unit tersebut kepada Familien Haus Living sesuai ketentuan pembagian hasil (DSP) dan potongan biaya operasional yang disepakati.</p>
       <div class="sigs">
@@ -509,13 +543,19 @@ export function OwnerAdmissionView({
         kind: "owner-admission-create",
         namaOwner,
         noWhatsapp,
+        email,
         noKtp,
         bankName,
         noRekening,
+        namaPemilikRekening: namaPemilikRekening || namaOwner,
         kodeProperty,
         nomorUnit,
         typeUnit,
-        managementFeePct: Number(managementFeePct || 10),
+        kondisi,
+        luas,
+        ipl: Number(String(ipl).replace(/\D/g, "")) || 0,
+        jenisKerjasama: `${jenisKerjasama} ${managementFeePct || 20}%`,
+        managementFeePct: Number(managementFeePct || 20),
         tanggalMulai,
         tanggalSelesai,
         ktpPhoto,
@@ -527,8 +567,12 @@ export function OwnerAdmissionView({
     if (res.ok) {
       await onRefresh();
       setNamaOwner("");
+      setEmail("");
       setNomorUnit("");
       setNoRekening("");
+      setNamaPemilikRekening("");
+      setLuas("");
+      setIpl("");
       setTanggalMulai("");
       setTanggalSelesai("");
       setKtpPhoto(null);
@@ -621,6 +665,29 @@ export function OwnerAdmissionView({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
+              <label className={labelCls}>Email Owner</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="owner@email.com"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Nama Pemilik Rekening</label>
+              <input
+                type="text"
+                value={namaPemilikRekening}
+                onChange={(e) => setNamaPemilikRekening(e.target.value)}
+                placeholder="Jika sama dengan Nama Owner, kosongkan"
+                className={inputCls}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
               <label className={labelCls}>Bank (Untuk Transfer Final)</label>
               <input
                 type="text"
@@ -681,14 +748,63 @@ export function OwnerAdmissionView({
             </div>
           </div>
 
-          <div>
-            <label className={labelCls}>Management Fee FHL (%)</label>
-            <input
-              type="number"
-              value={managementFeePct}
-              onChange={(e) => setManagementFeePct(e.target.value)}
-              className={inputCls}
-            />
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className={labelCls}>Kondisi Unit</label>
+              <select
+                value={kondisi}
+                onChange={(e) =>
+                  setKondisi(e.target.value as "Furnished" | "Unfurnished" | "Semi Furnished")
+                }
+                className={inputCls}
+              >
+                <option value="Furnished">Furnished</option>
+                <option value="Unfurnished">Unfurnished</option>
+                <option value="Semi Furnished">Semi Furnished</option>
+              </select>
+            </div>
+            <div>
+              <label className={labelCls}>Luas Properti</label>
+              <input
+                type="text"
+                value={luas}
+                onChange={(e) => setLuas(e.target.value)}
+                placeholder="Contoh: 32 m2"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Nilai IPL (Rp)</label>
+              <input
+                type="text"
+                value={ipl}
+                onChange={(e) => setIpl(e.target.value)}
+                placeholder="377.625"
+                className={inputCls}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className={labelCls}>Jenis Kerjasama</label>
+              <input
+                type="text"
+                value={jenisKerjasama}
+                onChange={(e) => setJenisKerjasama(e.target.value)}
+                placeholder="Bagi Hasil"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Management Fee FHL (%)</label>
+              <input
+                type="number"
+                value={managementFeePct}
+                onChange={(e) => setManagementFeePct(e.target.value)}
+                className={inputCls}
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">

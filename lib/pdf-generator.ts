@@ -745,3 +745,260 @@ export function generateRfdPdfBlob(
   }
   return new Blob([out], { type: "application/pdf" });
 }
+
+export interface RspPdfData {
+  tanggalTerbit: string;
+  periodeBulan: string;
+  statusProperti: string;
+  namaApartemen: string;
+  nomorUnit: string;
+  namaPemilik: string;
+  emailOwner: string;
+  whatsappOwner: string;
+  bank: string;
+  nomorRekening: string;
+  namaPemilikRekening: string;
+  statusPembayaran: string;
+  periodeKerjasama: string;
+  jenisKerjasama: string;
+  jangkaWaktuKerjasama: string;
+  kerjasamaBulanKe: string;
+  namaTenant: string;
+  jangkaWaktuSewa: string;
+  sistemPembayaran: string;
+  sewaBulanKe: string;
+  periodeSewaRange: string;
+  pendapatanBrutoFormatted: string;
+  iplFormatted: string;
+  managementFeePct: string;
+  managementFeeFormatted: string;
+  potonganLainFormatted: string;
+  totalPengeluaranFormatted: string;
+  totalNetFormatted: string;
+  catatan: string;
+}
+
+export function generateRspPdfBlob(
+  data: RspPdfData,
+  logoJpegBytes?: Uint8Array | null
+): Blob {
+  const esc = (s: string) =>
+    s
+      .replace(/[^\x20-\x7E]/g, " ")
+      .replace(/\\/g, "\\\\")
+      .replace(/\(/g, "\\(")
+      .replace(/\)/g, "\\)");
+
+  const cmds: string[] = [];
+  const hasLogo = Boolean(logoJpegBytes && logoJpegBytes.length > 0);
+  const logoDims = hasLogo && logoJpegBytes ? getJpegDimensions(logoJpegBytes) : { width: 1, height: 1 };
+
+  const setFill = (r: number, g: number, b: number) =>
+    cmds.push(`${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} rg`);
+  const setStroke = (r: number, g: number, b: number) =>
+    cmds.push(`${r.toFixed(3)} ${g.toFixed(3)} ${b.toFixed(3)} RG`);
+  const drawRect = (x: number, y: number, w: number, h: number, fill = true, stroke = false) => {
+    cmds.push(`${x} ${y} ${w} ${h} re ${fill && stroke ? "B" : fill ? "f" : "S"}`);
+  };
+  const drawLine = (x1: number, y1: number, x2: number, y2: number, lw = 0.6) => {
+    cmds.push(`${lw} w ${x1} ${y1} m ${x2} ${y2} l S`);
+  };
+  const drawText = (
+    x: number,
+    y: number,
+    text: string,
+    font: "F1" | "F2" = "F1",
+    size = 10,
+    color: [number, number, number] = [0.1, 0.1, 0.1]
+  ) => {
+    setFill(color[0], color[1], color[2]);
+    cmds.push(`BT /${font} ${size} Tf 1 0 0 1 ${x} ${y} Tm (${esc(text)}) Tj ET`);
+  };
+
+  // Top Header Banner (Navy)
+  setFill(0.118, 0.161, 0.231);
+  drawRect(45, 742, 505, 58, true, false);
+  setFill(0.961, 0.69, 0.078);
+  drawRect(45, 738, 505, 4, true, false);
+
+  if (hasLogo) {
+    cmds.push("q 38 0 0 38 57 752 cm /Im1 Do Q");
+  }
+  const tx = hasLogo ? 105 : 57;
+  drawText(tx, 777, "REPORT STATUS PROPERTI (RSP)", "F2", 14, [1, 1, 1]);
+  drawText(tx, 762, `FAMILIEN HAUS LIVING  |  RSP - ${data.periodeBulan.toUpperCase()}`, "F1", 8.5, [0.961, 0.69, 0.078]);
+  drawText(405, 777, `Terbit: ${data.tanggalTerbit}`, "F1", 8.5, [0.85, 0.88, 0.93]);
+  drawText(405, 762, `Status: ${data.statusProperti}`, "F2", 9, [0.82, 0.95, 0.85]);
+
+  // Two Columns Info Cards (Properti & Owner | Distribusi Sewa Properti)
+  setFill(0.973, 0.976, 0.984);
+  setStroke(0.85, 0.87, 0.9);
+  drawRect(45, 578, 248, 148, true, true);
+  drawRect(302, 578, 248, 148, true, true);
+
+  drawText(55, 712, "DATA PROPERTI & PEMILIK", "F2", 8.5, [0.118, 0.161, 0.231]);
+  drawLine(55, 707, 283, 707, 0.5);
+  const leftRows: [string, string][] = [
+    ["Apartemen", data.namaApartemen.slice(0, 26)],
+    ["Nomor Unit", data.nomorUnit],
+    ["Pemilik (PPJB)", data.namaPemilik.slice(0, 24)],
+    ["Email", (data.emailOwner || "-").slice(0, 26)],
+    ["Whatsapp", data.whatsappOwner || "-"],
+    ["Penyewa", (data.namaTenant || "-").slice(0, 24)],
+    ["Sewa", `${data.jangkaWaktuSewa} (${data.sistemPembayaran})`],
+    ["Bulan Ke-", data.sewaBulanKe || "-"],
+  ];
+  leftRows.forEach(([k, v], i) => {
+    const yy = 694 - i * 14.5;
+    drawText(55, yy, k, "F1", 8, [0.42, 0.45, 0.5]);
+    drawText(125, yy, `: ${v}`, "F2", 8, [0.1, 0.1, 0.1]);
+  });
+
+  drawText(312, 712, "DISTRIBUSI SEWA PROPERTI (DSP)", "F2", 8.5, [0.118, 0.161, 0.231]);
+  drawLine(312, 707, 540, 707, 0.5);
+  const rightRows: [string, string][] = [
+    ["Bank", data.bank || "-"],
+    ["No. Rekening", data.nomorRekening || "-"],
+    ["Pemilik Rek.", (data.namaPemilikRekening || data.namaPemilik).slice(0, 23)],
+    ["Status Bayar", data.statusPembayaran],
+    ["Periode KS", (data.periodeKerjasama || "-").slice(0, 24)],
+    ["Jenis KS", (data.jenisKerjasama || "-").slice(0, 24)],
+    ["Jangka Waktu", data.jangkaWaktuKerjasama || "-"],
+    ["KS Bulan Ke-", data.kerjasamaBulanKe || "-"],
+  ];
+  rightRows.forEach(([k, v], i) => {
+    const yy = 694 - i * 14.5;
+    drawText(312, yy, k, "F1", 8, [0.42, 0.45, 0.5]);
+    drawText(384, yy, `: ${v}`, "F2", 8, [0.1, 0.1, 0.1]);
+  });
+
+  // PENDAPATAN Table
+  const incTop = 556;
+  setFill(0.118, 0.161, 0.231);
+  drawRect(45, incTop - 20, 505, 20, true, false);
+  drawText(55, incTop - 13, "PENDAPATAN SEWA", "F2", 8.5, [1, 1, 1]);
+  drawText(260, incTop - 13, "PERIODE", "F2", 8.5, [1, 1, 1]);
+  drawText(455, incTop - 13, "NILAI", "F2", 8.5, [1, 1, 1]);
+
+  setFill(1, 1, 1);
+  setStroke(0.85, 0.87, 0.9);
+  drawRect(45, incTop - 44, 505, 24, true, true);
+  drawText(55, incTop - 35, "Sewa Unit Bulanan (1 Bulan)", "F1", 9);
+  drawText(260, incTop - 35, (data.periodeSewaRange || data.periodeBulan).slice(0, 30), "F1", 8.5, [0.3, 0.35, 0.4]);
+  drawText(455, incTop - 35, data.pendapatanBrutoFormatted, "F2", 9.5);
+
+  // PENGELUARAN / POTONGAN Table
+  const expTop = 492;
+  setFill(0.118, 0.161, 0.231);
+  drawRect(45, expTop - 20, 505, 20, true, false);
+  drawText(55, expTop - 13, "PENGELUARAN / POTONGAN", "F2", 8.5, [1, 1, 1]);
+  drawText(340, expTop - 13, "STATUS", "F2", 8.5, [1, 1, 1]);
+  drawText(455, expTop - 13, "NILAI", "F2", 8.5, [1, 1, 1]);
+
+  const expRows: [string, string, string][] = [
+    ["1. IPL Bulanan Unit", "Lunas", data.iplFormatted],
+    [`2. Pengelolaan & Pemasaran (${data.managementFeePct}%)`, "Lunas", data.managementFeeFormatted],
+    ["3. Perbaikan / Maintenance & Lainnya", "Lunas", data.potonganLainFormatted],
+  ];
+  expRows.forEach(([label, st, val], idx) => {
+    const ry = expTop - 42 - idx * 22;
+    setFill(idx % 2 === 0 ? 1 : 0.98, idx % 2 === 0 ? 1 : 0.985, idx % 2 === 0 ? 1 : 0.99);
+    setStroke(0.88, 0.9, 0.93);
+    drawRect(45, ry, 505, 22, true, true);
+    drawText(55, ry + 7, label, "F1", 9);
+    drawText(340, ry + 7, st, "F2", 8.5, [0.08, 0.48, 0.25]);
+    drawText(455, ry + 7, val, "F2", 9);
+  });
+
+  // Totals Summary Box
+  const totY = expTop - 120;
+  setFill(0.95, 0.97, 0.95);
+  setStroke(0.75, 0.85, 0.78);
+  drawRect(45, totY - 52, 505, 58, true, true);
+  drawText(55, totY - 12, "Total Pendapatan Sewa Bruto", "F1", 9, [0.3, 0.33, 0.38]);
+  drawText(455, totY - 12, data.pendapatanBrutoFormatted, "F2", 9.5);
+  drawText(55, totY - 27, "Total Pengeluaran / Potongan", "F1", 9, [0.7, 0.15, 0.15]);
+  drawText(455, totY - 27, `- ${data.totalPengeluaranFormatted}`, "F2", 9.5, [0.7, 0.15, 0.15]);
+  drawLine(55, totY - 34, 540, totY - 34, 0.7);
+  drawText(55, totY - 46, "TOTAL PENDAPATAN NET (TRANSFER KE OWNER)", "F2", 10, [0.05, 0.38, 0.2]);
+  drawText(455, totY - 46, data.totalNetFormatted, "F2", 11, [0.05, 0.38, 0.2]);
+
+  // Catatan & Disclaimer
+  if (data.catatan) {
+    drawText(45, totY - 72, `Catatan: ${data.catatan.slice(0, 85)}`, "F1", 8.5, [0.3, 0.33, 0.38]);
+  }
+  drawText(45, 178, "DISCLAIMER:", "F2", 8.5, [0.118, 0.161, 0.231]);
+  const disclaimers = [
+    "1. Apabila ada ketidaksesuaian pada laporan, Pemilik dapat memberitahukan paling lambat 7 hari dari tanggal terbit laporan.",
+    "2. Dalam hal tidak ada klaim dalam waktu tersebut, para pihak menyatakan setiap informasi pada laporan ini adalah benar.",
+    "3. DSP & RSP dilakukan setiap akhir pekan sesuai JTPS unit (jika JTPS hari Minggu, dilakukan akhir pekan berikutnya).",
+  ];
+  disclaimers.forEach((line, i) => {
+    drawText(45, 163 - i * 13, line, "F1", 7.8, [0.38, 0.42, 0.47]);
+  });
+
+  drawLine(45, 112, 550, 112, 0.5);
+  drawText(45, 98, "Dokumen Report Status Properti (RSP) ini dibuat otomatis oleh sistem Familien Haus Living.", "F1", 8, [0.45, 0.48, 0.52]);
+
+  const contentStream = cmds.join("\n");
+  const encoder = new TextEncoder();
+  const streamBytes = encoder.encode(contentStream);
+  const chunks: Uint8Array[] = [];
+  let totalLen = 0;
+  const offsets: number[] = [0];
+
+  const pushBytes = (bytes: Uint8Array) => {
+    chunks.push(bytes);
+    totalLen += bytes.length;
+  };
+  const pushStr = (str: string) => {
+    offsets.push(totalLen);
+    pushBytes(encoder.encode(str));
+  };
+
+  pushBytes(encoder.encode("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n"));
+  pushStr("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  pushStr("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+  const resFont = "/Font << /F1 4 0 R /F2 5 0 R >>";
+  const resImg = hasLogo ? " /XObject << /Im1 6 0 R >>" : "";
+  const contentRef = hasLogo ? 7 : 6;
+  pushStr(
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << ${resFont}${resImg} >> /Contents ${contentRef} 0 R >>\nendobj\n`
+  );
+  pushStr("4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n");
+  pushStr("5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n");
+
+  if (hasLogo && logoJpegBytes && logoDims) {
+    offsets.push(totalLen);
+    pushBytes(
+      encoder.encode(
+        `6 0 obj\n<< /Type /XObject /Subtype /Image /Width ${logoDims.width} /Height ${logoDims.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logoJpegBytes.length} >>\nstream\n`
+      )
+    );
+    pushBytes(logoJpegBytes);
+    pushBytes(encoder.encode("\nendstream\nendobj\n"));
+  }
+
+  offsets.push(totalLen);
+  const contentId = hasLogo ? 7 : 6;
+  pushBytes(encoder.encode(`${contentId} 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n`));
+  pushBytes(streamBytes);
+  pushBytes(encoder.encode("\nendstream\nendobj\n"));
+
+  const xrefOffset = totalLen;
+  const objCount = offsets.length;
+  let xref = `xref\n0 ${objCount}\n0000000000 65535 f \n`;
+  for (let i = 1; i < offsets.length; i++) {
+    xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  xref += `trailer\n<< /Size ${objCount} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  pushBytes(encoder.encode(xref));
+
+  const out = new Uint8Array(totalLen);
+  let pos = 0;
+  for (const c of chunks) {
+    out.set(c, pos);
+    pos += c.length;
+  }
+  return new Blob([out], { type: "application/pdf" });
+}

@@ -13,7 +13,11 @@ import {
 import { PopupState } from "./PopupFeedback";
 import { formatDotNumber, parseDotNumber } from "@/lib/currency";
 import { SplitDateInput } from "./SplitDateInput";
-import { generateFinanceInvoicePdfBlob, triggerBlobDownload } from "@/lib/pdf-generator";
+import {
+  generateFinanceInvoicePdfBlob,
+  generateRspPdfBlob,
+  triggerBlobDownload,
+} from "@/lib/pdf-generator";
 import { compressAndUploadImage } from "@/lib/image-upload";
 
 interface FinanceViewProps {
@@ -109,8 +113,8 @@ export function FinanceView({
   const [downloadingInvId, setDownloadingInvId] = useState<string | null>(null);
   const [selectedUnitId, setSelectedUnitId] = useState(units[2]?.id || units[0]?.id || "");
   const [periode, setPeriode] = useState("November 2026");
-  const [pendapatanBruto, setPendapatanBruto] = useState("4.250.000");
-  const [feePct, setFeePct] = useState("10");
+  const [customBruto, setCustomBruto] = useState<string | null>(null);
+  const [customFeePct, setCustomFeePct] = useState<string | null>(null);
   const [feedback, setFeedback] = useState("");
   const [processing, setProcessing] = useState(false);
 
@@ -209,8 +213,12 @@ export function FinanceView({
       a.kodeProperty === selectedUnit.propertyCode &&
       a.nomorProperty === selectedUnit.unitNumber
   );
-  const effectiveBruto = tenantAdmForUnit ? parseRp(tenantAdmForUnit.hargaSewa) : 0;
-  const effectiveFeePct = ownerInfo?.managementFeePct ?? 20;
+  const autoBruto = tenantAdmForUnit ? parseRp(tenantAdmForUnit.hargaSewa) : 0;
+  const autoFeePct = ownerInfo?.managementFeePct ?? 20;
+  const effectiveBrutoStr = customBruto !== null ? customBruto : formatDotNumber(autoBruto);
+  const effectiveFeeStr = customFeePct !== null ? customFeePct : String(autoFeePct);
+  const effectiveBruto = parseDotNumber(effectiveBrutoStr);
+  const effectiveFeePct = Math.max(0, Number(effectiveFeeStr) || 0);
 
   // Otomatis tarik semua Piutang/Biaya Maintenance & Additional untuk unit ini yang BELUM dipotong
   const uncollectedOwnerCharges = !selectedUnit
@@ -1195,7 +1203,8 @@ export function FinanceView({
                         type="button"
                         onClick={() => {
                           setSelectedUnitId(r.unitId);
-                          setPendapatanBruto(formatDotNumber(r.jtps));
+                          setCustomBruto(null);
+                          setCustomFeePct(null);
                           setTab("settlement");
                         }}
                         className="px-2.5 py-1 rounded bg-[#F5B014] hover:bg-[#E09F0D] text-[10px] font-bold text-gray-900 cursor-pointer"
@@ -1484,7 +1493,11 @@ export function FinanceView({
                 </label>
                 <select
                   value={activeUnitId}
-                  onChange={(e) => setSelectedUnitId(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedUnitId(e.target.value);
+                    setCustomBruto(null);
+                    setCustomFeePct(null);
+                  }}
                   className="w-full h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold"
                 >
                   {units.map((u) => {
@@ -1554,9 +1567,11 @@ export function FinanceView({
                 </label>
                 <input
                   type="text"
-                  readOnly
-                  value={formatDotNumber(effectiveBruto)}
-                  className="w-full h-9 px-3 rounded-lg bg-gray-100 border border-gray-200 text-xs font-bold text-gray-700 cursor-not-allowed"
+                  value={effectiveBrutoStr}
+                  onChange={(e) =>
+                    setCustomBruto(formatDotNumber(parseDotNumber(e.target.value)))
+                  }
+                  className="w-full h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold text-gray-900"
                 />
               </div>
               <div>
@@ -1565,9 +1580,12 @@ export function FinanceView({
                 </label>
                 <input
                   type="number"
-                  readOnly
-                  value={effectiveFeePct}
-                  className="w-full h-9 px-3 rounded-lg bg-gray-100 border border-gray-200 text-xs font-bold text-gray-700 cursor-not-allowed"
+                  min={0}
+                  max={100}
+                  step="0.5"
+                  value={effectiveFeeStr}
+                  onChange={(e) => setCustomFeePct(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg bg-[#F2F2F2] border border-gray-200 text-xs font-bold text-gray-900"
                 />
               </div>
             </div>
@@ -1610,7 +1628,7 @@ export function FinanceView({
                 <span>{formatRp(brutoNum)}</span>
               </div>
               <div className="flex justify-between text-gray-600">
-                <span>Management Fee ({feePct}%)</span>
+                <span>Management Fee ({effectiveFeePct}%)</span>
                 <span>- {formatRp(mgmtFeeNum)}</span>
               </div>
               <div className="flex justify-between text-gray-600">
@@ -1786,17 +1804,103 @@ export function FinanceView({
                         Net: {formatRp(s.netTransfer)}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between pt-1.5">
+                    <div className="flex items-center justify-between pt-1.5 gap-2">
                       <span className="text-[10px] font-bold text-gray-500">
                         {s.buktiTransfer ? "✅ Bukti bayar terlampir" : "⚠️ Belum ada bukti bayar"}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => openSettlementDetail(s)}
-                        className="px-2.5 py-1 rounded-lg bg-[#F5B014]/20 hover:bg-[#F5B014] text-gray-900 font-bold text-[10px] transition-colors cursor-pointer"
-                      >
-                        Detail / Bukti Bayar
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const norm = (v?: string) => (v || "").trim().toLowerCase();
+                            const uMatch = units.find(
+                              (u) => norm(u.propertyCode) === norm(s.kodeProperty) && norm(u.unitNumber) === norm(s.nomorUnit)
+                            );
+                            const oMatch = ownerAdmissions.find(
+                              (o) => norm(o.kodeProperty) === norm(s.kodeProperty) && norm(o.nomorUnit) === norm(s.nomorUnit)
+                            );
+                            const tMatch = admissions.find(
+                              (a) => norm(a.kodeProperty) === norm(s.kodeProperty) && norm(a.nomorProperty) === norm(s.nomorUnit)
+                            );
+                            const pMatch = properties.find((p) => norm(p.code) === norm(s.kodeProperty));
+
+                            const ksStart = oMatch?.tanggalMulai || uMatch?.ownerKerjasamaMulai || "";
+                            const ksEnd = oMatch?.tanggalSelesai || uMatch?.ownerKerjasamaSelesai || "";
+                            const diffMonths = (aStr: string, bStr: string) => {
+                              if (!aStr || !bStr) return "";
+                              const d1 = new Date(`${aStr}T00:00:00`);
+                              const d2 = new Date(`${bStr}T00:00:00`);
+                              if (isNaN(d1.getTime()) || isNaN(d2.getTime())) return "";
+                              const m = (d2.getFullYear() - d1.getFullYear()) * 12 + (d2.getMonth() - d1.getMonth());
+                              return String(Math.max(1, m + (d2.getDate() - d1.getDate() >= 25 ? 1 : 0)));
+                            };
+                            const ksDur = diffMonths(ksStart, ksEnd);
+                            const ksKe = ksStart ? diffMonths(ksStart, s.tanggalTransfer || new Date().toISOString().slice(0, 10)) : "";
+                            const sewaKe = tMatch?.tanggalMulaiKontrak
+                              ? diffMonths(tMatch.tanggalMulaiKontrak, s.tanggalTransfer || new Date().toISOString().slice(0, 10))
+                              : "";
+                            const iplVal = uMatch?.ipl ?? oMatch?.ipl ?? 420375;
+                            const totalExp = s.managementFee + iplVal + s.potonganMaintenance;
+                            const feePctVal =
+                              s.pendapatanBruto > 0
+                                ? ((s.managementFee / s.pendapatanBruto) * 100).toFixed(0)
+                                : String(oMatch?.managementFeePct ?? 20);
+
+                            let logoBytes: Uint8Array | null = null;
+                            try {
+                              const res = await fetch("/logo-familien.jpg");
+                              if (res.ok) logoBytes = new Uint8Array(await res.arrayBuffer());
+                            } catch {
+                              logoBytes = null;
+                            }
+                            const blob = generateRspPdfBlob(
+                              {
+                                tanggalTerbit: s.tanggalTransfer || new Date().toISOString().slice(0, 10),
+                                periodeBulan: s.periode || "-",
+                                statusProperti: uMatch?.status === "Active" ? "TERSEWA" : uMatch?.status || "TERSEWA",
+                                namaApartemen: pMatch?.name || s.kodeProperty,
+                                nomorUnit: s.nomorUnit,
+                                namaPemilik: oMatch?.namaOwner || uMatch?.ownerName || s.ownerName,
+                                emailOwner: oMatch?.email || uMatch?.ownerEmail || "-",
+                                whatsappOwner: oMatch?.noWhatsapp || uMatch?.ownerContact || "-",
+                                bank: oMatch?.bankName || s.bankInfo.split("-")[0]?.trim() || "-",
+                                nomorRekening: oMatch?.noRekening || s.bankInfo.split("-")[1]?.trim() || s.bankInfo,
+                                namaPemilikRekening: oMatch?.namaPemilikRekening || uMatch?.namaPemilikRekening || s.ownerName,
+                                statusPembayaran: s.status === "Transferred" ? "Delivered / Lunas" : s.status,
+                                periodeKerjasama: ksStart || ksEnd ? `${ksStart || "-"} s/d ${ksEnd || "-"}` : "-",
+                                jenisKerjasama: oMatch?.jenisKerjasama || `Bagi Hasil ${feePctVal}%`,
+                                jangkaWaktuKerjasama: ksDur ? `${ksDur} Bulan` : "-",
+                                kerjasamaBulanKe: ksKe ? `${ksKe} Bulan` : "-",
+                                namaTenant: tMatch?.nama || "-",
+                                jangkaWaktuSewa: tMatch?.masaSewa ? `${tMatch.masaSewa} Bulan` : "-",
+                                sistemPembayaran: tMatch?.periodePembayaran ? `Per ${tMatch.periodePembayaran} Bulan` : "-",
+                                sewaBulanKe: sewaKe || "-",
+                                periodeSewaRange: tMatch ? `${tMatch.tanggalMulaiKontrak} s/d ${tMatch.tanggalSelesaiKontrak}` : s.periode,
+                                pendapatanBrutoFormatted: formatRp(s.pendapatanBruto),
+                                iplFormatted: formatRp(iplVal),
+                                managementFeePct: feePctVal,
+                                managementFeeFormatted: formatRp(s.managementFee),
+                                potonganLainFormatted: formatRp(s.potonganMaintenance),
+                                totalPengeluaranFormatted: formatRp(totalExp),
+                                totalNetFormatted: formatRp(s.netTransfer),
+                                catatan: s.catatanTransfer || "",
+                              },
+                              logoBytes
+                            );
+                            triggerBlobDownload(blob, `RSP-${s.kodeProperty}-${s.nomorUnit.replace(/\//g, "")}-${s.periode.replace(/\s+/g, "_")}.pdf`);
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-[#65C484] hover:bg-[#52B572] text-gray-900 font-bold text-[10px] transition-colors cursor-pointer"
+                        >
+                          PDF RSP
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openSettlementDetail(s)}
+                          className="px-2.5 py-1 rounded-lg bg-[#F5B014]/20 hover:bg-[#F5B014] text-gray-900 font-bold text-[10px] transition-colors cursor-pointer"
+                        >
+                          Detail / Bukti Bayar
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
